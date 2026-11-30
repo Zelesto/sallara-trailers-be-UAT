@@ -1,8 +1,6 @@
 package com.pgsa.trailers.controller;
 
 import com.pgsa.trailers.dto.AppUserDTO;
-import com.pgsa.trailers.entity.security.AppUser;
-import com.pgsa.trailers.repository.AppUserRepository;
 import com.pgsa.trailers.service.security.JwtService;
 import com.pgsa.trailers.service.security.UserService;
 import com.pgsa.trailers.service.security.CustomUserDetailsService;
@@ -32,7 +30,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -45,7 +42,6 @@ public class AuthController {
     private final UserService userService;
     private final PasswordEncoder passwordEncoder;
     private final CustomUserDetailsService userDetailsService;
-    private final AppUserRepository userRepository;
     private final DataSource dataSource; // Added for database info
     
     @Value("${spring.datasource.url:Not configured}")
@@ -155,23 +151,6 @@ public class AuthController {
     @PostMapping("/login")
     @Transactional
     public ResponseEntity<?> login(@RequestBody LoginRequest request) {
-        log.info("Login attempt for email: {}", request.getEmail());
-
-        // DEBUG: Check user before authentication
-        try {
-            Optional<AppUser> userCheck = userRepository.findByEmailIgnoreCase(request.getEmail());
-            log.info("👤 User found: {}", userCheck.isPresent());
-            if (userCheck.isPresent()) {
-                AppUser u = userCheck.get();
-                boolean pwdMatch = passwordEncoder.matches(request.getPassword(), u.getPasswordHash());
-                log.info("🔑 Password matches: {}", pwdMatch);
-                log.info("✅ User enabled: {}", u.isEnabled());
-                log.info("📋 Roles count: {}", u.getRoles().size());
-            }
-        } catch (Exception e) {
-            log.error("❌ Pre-auth check failed", e);
-        }
-
         try {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
@@ -189,13 +168,13 @@ public class AuthController {
             ));
 
         } catch (BadCredentialsException ex) {
-            log.warn("Invalid credentials for email: {}", request.getEmail());
+            log.warn("Invalid login credentials");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
                     "success", false,
                     "error", "Invalid email or password"
             ));
         } catch (Exception ex) {
-            log.error("Unexpected login error for email: {}", request.getEmail(), ex);
+            log.error("Unexpected login error", ex);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
                     "success", false,
                     "error", "Authentication failed"
