@@ -69,22 +69,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 return;
             }
 
-            log.debug("📧 Extracted username from token: {}", username);
-
             // Load user details
             UserDetails userDetails = userDetailsService.loadUserByUsername(username);
             if (userDetails == null) {
-                log.error("❌ User not found: {}", username);
+                log.warn("JWT user lookup failed for {} {}", requestMethod, requestPath);
                 handleUnauthorized(response, "User not found");
                 return;
             }
-
-            log.debug("👤 UserDetails loaded: {}, authorities: {}",
-                    userDetails.getUsername(), userDetails.getAuthorities());
-
-            // Extract authorities from token
-            List<String> roles = jwtService.extractAuthorities(token);
-            log.debug("🎯 Authorities from JWT: {}", roles);
 
             // Create authentication token
             UsernamePasswordAuthenticationToken authentication =
@@ -99,7 +90,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             // Set authentication in security context
             SecurityContextHolder.getContext().setAuthentication(authentication);
 
-            log.debug("✅ Authentication set for user: {}", username);
+            log.debug("JWT authentication set for {} {}", requestMethod, requestPath);
 
         } catch (io.jsonwebtoken.ExpiredJwtException e) {
             log.warn("⚠️ JWT token expired for: {} {} - {}", requestMethod, requestPath, e.getMessage());
@@ -171,21 +162,30 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             path = path.substring(contextPath.length());
         }
 
-        // List of public endpoints that don't require authentication
         List<String> publicEndpoints = List.of(
-                "/api/auth",
+                "/api/auth/login",
+                "/api/auth/health",
+                "/api/auth/status",
+                "/api/auth/check-token",
+                "/api/auth/validate-token",
+                "/api/auth/verify",
+                "/api/auth/verify-token",
                 "/api/test",
-                "/api/public/",
-                "/swagger-ui/",
+                "/api/public",
+                "/swagger-ui",
                 "/v3/api-docs",
-                "/swagger-ui.html",
-                "/api-docs",
-                "/actuator/health",
-                "/error"
+                "/api-docs"
         );
-
-        // Check if path starts with any public endpoint
-        boolean shouldSkip = publicEndpoints.stream().anyMatch(path::startsWith);
+        boolean shouldSkip = false;
+        for (String endpoint : publicEndpoints) {
+            if (path.equals(endpoint) || path.startsWith(endpoint + "/")) {
+                shouldSkip = true;
+                break;
+            }
+        }
+        shouldSkip = shouldSkip || path.equals("/swagger-ui.html")
+                || path.equals("/actuator/health")
+                || path.equals("/error");
 
         if (shouldSkip) {
             log.trace("⏭️ Skipping JWT filter for public endpoint: {}", path);

@@ -45,8 +45,21 @@ public class SecurityConfig {
             // Authorization rules
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/actuator/health").permitAll()
-                .requestMatchers("/api/auth/**", "/error","/api/test/**").permitAll()
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/actuator/health",
+                    "/api/auth/health",
+                    "/api/auth/status",
+                    "/api/auth/check-token",
+                    "/api/auth/validate-token",
+                    "/api/auth/verify",
+                    "/api/auth/verify-token"
+                ).permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                .requestMatchers("/error", "/api/test/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/db-info", "/api/auth/db-check")
+                    .hasRole("SUPER_ADMIN")
+                .requestMatchers("/api/auth/**").authenticated()
                 .anyRequest().authenticated()
             )
 

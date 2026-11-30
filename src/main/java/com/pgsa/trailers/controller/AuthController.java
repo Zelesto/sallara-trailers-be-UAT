@@ -262,34 +262,11 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(@RequestHeader(value = "Authorization", required = false) String authHeader) {
+    public ResponseEntity<?> getCurrentUser() {
         try {
-            log.info("=== /me ENDPOINT CALLED ===");
-            
-            // Debug: Log the incoming auth header
-            if (authHeader != null) {
-                log.info("Auth Header: {}", authHeader);
-                if (authHeader.startsWith("Bearer ")) {
-                    String token = authHeader.substring(7);
-                    log.info("Token length: {}", token.length());
-                    
-                    try {
-                        String email = jwtService.extractEmail(token);
-                        log.info("Token email: {}", email);
-                        log.info("Token valid: {}", jwtService.isValid(token));
-                    } catch (Exception e) {
-                        log.error("Token validation error: {}", e.getMessage());
-                    }
-                }
-            }
-            
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-            log.info("Authentication: {}", authentication);
-            log.info("Principal: {}", authentication != null ? authentication.getPrincipal() : "null");
-            log.info("Authenticated: {}", authentication != null ? authentication.isAuthenticated() : "false");
-            
             if (!isAuthenticated(authentication)) {
-                log.warn("User not authenticated!");
+                log.warn("Unauthenticated request to current-user endpoint");
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
                         "success", false,
                         "error", "Not authenticated"
@@ -297,7 +274,6 @@ public class AuthController {
             }
 
             String email = authentication.getName();
-            log.info("Authenticated email: {}", email);
             AppUserDTO userDTO = userService.getUserByEmail(email);
 
             return ResponseEntity.ok(Map.of(
