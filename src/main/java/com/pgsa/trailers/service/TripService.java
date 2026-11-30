@@ -717,13 +717,19 @@ public CompletableFuture<Trip> calculateTripDistance(Long tripId) {
 
     @Transactional
     public TripResponse startTrip(Long tripId, BigDecimal actualStartOdometer, Long userId) {
+        return startTrip(tripId, actualStartOdometer, userId, LocalDateTime.now());
+    }
+
+    @Transactional
+    public TripResponse startTrip(Long tripId, BigDecimal actualStartOdometer, Long userId,
+                                  LocalDateTime occurredAt) {
         log.debug("Starting trip ID: {} with odometer: {}", tripId, actualStartOdometer);
         
         Trip trip = findTripOrThrow(tripId);
         tripValidator.validateCanStart(trip, actualStartOdometer);
 
         trip.setActualStartOdometer(actualStartOdometer);
-        trip.setActualStartDate(LocalDateTime.now());
+        trip.setActualStartDate(occurredAt != null ? occurredAt : LocalDateTime.now());
         trip.setStatus(STATUS_IN_PROGRESS);
         trip.setLastStatusUpdate(LocalDateTime.now());
         trip.setUpdatedAt(LocalDateTime.now());
@@ -742,6 +748,12 @@ public CompletableFuture<Trip> calculateTripDistance(Long tripId) {
 
     @Transactional
 public TripResponse endTrip(Long tripId, BigDecimal actualEndOdometer, Long userId) {
+        return endTrip(tripId, actualEndOdometer, userId, LocalDateTime.now());
+    }
+
+    @Transactional
+    public TripResponse endTrip(Long tripId, BigDecimal actualEndOdometer, Long userId,
+                                LocalDateTime occurredAt) {
     log.debug("Ending trip ID: {} with odometer: {}", tripId, actualEndOdometer);
     
     Trip trip = findTripOrThrow(tripId);
@@ -750,7 +762,7 @@ public TripResponse endTrip(Long tripId, BigDecimal actualEndOdometer, Long user
     BigDecimal startOdo = trip.getActualStartOdometer();
     
     trip.setActualEndOdometer(actualEndOdometer);
-    trip.setActualEndDate(LocalDateTime.now());
+    trip.setActualEndDate(occurredAt != null ? occurredAt : LocalDateTime.now());
     trip.setStatus(STATUS_COMPLETED);
     trip.setLastStatusUpdate(LocalDateTime.now());
     trip.setUpdatedAt(LocalDateTime.now());

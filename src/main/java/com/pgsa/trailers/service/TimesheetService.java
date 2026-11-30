@@ -38,9 +38,11 @@ public class TimesheetService {
 
         log.info("👤 Driver: {}, Current Status: {}", driver.getFullName(), driver.getCurrentStatus());
 
+        LocalDateTime occurredAt = request.getOccurredAt() != null
+                ? request.getOccurredAt() : LocalDateTime.now();
         TimesheetEntry entry = new TimesheetEntry();
         entry.setDriver(driver);
-        entry.setEntryDate(LocalDate.now());
+        entry.setEntryDate(occurredAt.toLocalDate());
         entry.setPunchLocation(request.getLocation());
         entry.setPunchLatitude(request.getLatitude());
         entry.setPunchLongitude(request.getLongitude());
@@ -55,8 +57,8 @@ public class TimesheetService {
                     throw new RuntimeException("Driver is already clocked in");
                 }
 
-                entry.setStartTime(LocalTime.now());
-                entry.setClockInTime(LocalDateTime.now());
+                entry.setStartTime(occurredAt.toLocalTime());
+                entry.setClockInTime(occurredAt);
                 entry.setPunchStatus("CLOCKED_IN");
                 entry.setActivityType("DRIVING");
                 entry.setStatus("ACTIVE");
@@ -83,7 +85,7 @@ public class TimesheetService {
                     throw new RuntimeException("Driver is already on break");
                 }
 
-                activeEntry.setBreakStartTime(LocalDateTime.now());
+                activeEntry.setBreakStartTime(occurredAt);
                 activeEntry.setPunchStatus("ON_BREAK");
                 
                 // Use the driver's startBreak method
@@ -101,11 +103,11 @@ public class TimesheetService {
                     throw new RuntimeException("No active break found");
                 }
 
-                breakEntry.setBreakEndTime(LocalDateTime.now());
+                breakEntry.setBreakEndTime(occurredAt);
                 breakEntry.setPunchStatus("CLOCKED_IN");
                 
                 // Calculate break duration
-                long breakDuration = ChronoUnit.MINUTES.between(breakEntry.getBreakStartTime(), LocalDateTime.now());
+                long breakDuration = ChronoUnit.MINUTES.between(breakEntry.getBreakStartTime(), occurredAt);
                 
                 // ✅ FIX: Handle null breakDuration safely
                 int currentBreak = breakEntry.getBreakDuration() != null ? breakEntry.getBreakDuration() : 0;
@@ -127,13 +129,13 @@ public class TimesheetService {
                     throw new RuntimeException("No active clock-in found");
                 }
 
-                clockOutEntry.setEndTime(LocalTime.now());
-                clockOutEntry.setClockOutTime(LocalDateTime.now());
+                clockOutEntry.setEndTime(occurredAt.toLocalTime());
+                clockOutEntry.setClockOutTime(occurredAt);
                 clockOutEntry.setPunchStatus("CLOCKED_OUT");
                 clockOutEntry.setIsActive(false);
                 
                 if (clockOutEntry.getClockInTime() != null) {
-                    long hours = ChronoUnit.HOURS.between(clockOutEntry.getClockInTime(), LocalDateTime.now());
+                    long hours = ChronoUnit.HOURS.between(clockOutEntry.getClockInTime(), occurredAt);
                     clockOutEntry.setTotalHours(BigDecimal.valueOf(hours));
                     log.info("📊 Total hours worked: {}", hours);
                 }

@@ -46,7 +46,7 @@ public class IncidentService {
         incident.setLocation(request.getLocation());
         incident.setRequiresAssistance(request.getRequiresAssistance() != null ? request.getRequiresAssistance() : false);
         incident.setResolved(false);
-        incident.setReportedAt(LocalDateTime.now());
+        incident.setReportedAt(request.getOccurredAt() != null ? request.getOccurredAt() : LocalDateTime.now());
         
         // Set optional payment fields
         if (request.getAmount() != null) {

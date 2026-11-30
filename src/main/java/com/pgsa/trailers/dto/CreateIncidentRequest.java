@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Data
 @Builder
@@ -43,4 +44,6 @@ public class CreateIncidentRequest {
     private String direction;
     
     private String additionalNotes;
+
+    private LocalDateTime occurredAt;
 }

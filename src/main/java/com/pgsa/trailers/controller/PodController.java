@@ -8,8 +8,12 @@ import com.pgsa.trailers.dto.PodStatistics;
 import com.pgsa.trailers.dto.StatusHistoryDTO;
 import com.pgsa.trailers.entity.ops.Pod;
 import com.pgsa.trailers.repository.PodRepository;
+import com.pgsa.trailers.repository.DriverRepository;
+import com.pgsa.trailers.repository.TripRepository;
+import com.pgsa.trailers.service.DriverMobileActionService;
 import com.pgsa.trailers.service.PodService;
 import com.pgsa.trailers.service.SupabaseStorageService;
+import com.pgsa.trailers.service.util.SecurityUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +46,10 @@ public class PodController {
     private final SupabaseStorageService storageService;
     private final PodRepository podRepository;
     private final ObjectMapper objectMapper;
+    private final DriverRepository driverRepository;
+    private final TripRepository tripRepository;
+    private final DriverMobileActionService driverMobileActionService;
+    private final SecurityUtil securityUtil;
 
     /**
      * Get current logged in username
@@ -155,6 +163,7 @@ public class PodController {
     @PostMapping(value = "/scan", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<PodResponseDTO> scanPod(
             @RequestParam("tripId") Long tripId,
+            @RequestHeader(value = "X-Client-Action-Id", required = false) String clientActionId,
             @RequestParam(value = "driverName", required = false) String driverName,
             @RequestParam("deliveryDate") String deliveryDate,
             @RequestParam(value = "customerName", required = false) String customerName,
@@ -163,6 +172,28 @@ public class PodController {
         log.info("📸 Scanning POD from driver for trip: {}", tripId);
         
         try {
+            if (securityUtil.isDriver()) {
+                var driver = driverRepository.findByAppUserId(securityUtil.getCurrentUserId())
+                        .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                                HttpStatus.FORBIDDEN, "No driver profile is linked to this account"));
+                var trip = tripRepository.findById(tripId)
+                        .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "Trip not found"));
+                if (trip.getDriver() == null || !trip.getDriver().getId().equals(driver.getId())) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            HttpStatus.FORBIDDEN, "Trip is not assigned to this driver");
+                }
+                if (clientActionId == null || clientActionId.isBlank()) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            HttpStatus.BAD_REQUEST, "A client action ID is required");
+                }
+                String authenticatedDriverName = driver.getFullName();
+                PodResponseDTO response = driverMobileActionService.execute(
+                        driver, clientActionId, "POD_SCAN", PodResponseDTO.class,
+                        () -> podService.scanPod(tripId, authenticatedDriverName, deliveryDate,
+                                customerName, notes, file));
+                return ResponseEntity.status(HttpStatus.CREATED).body(response);
+            }
             PodResponseDTO scannedPod = podService.scanPod(tripId, driverName, deliveryDate, customerName, notes, file);
             return ResponseEntity.status(HttpStatus.CREATED).body(scannedPod);
         } catch (Exception e) {

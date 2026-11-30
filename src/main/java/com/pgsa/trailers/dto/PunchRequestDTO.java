@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -25,4 +26,7 @@ public class PunchRequestDTO {
     
     @JsonProperty("longitude")
     private BigDecimal longitude;
+
+    @JsonProperty("occurred_at")
+    private LocalDateTime occurredAt;
 }
