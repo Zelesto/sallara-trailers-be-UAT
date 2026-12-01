@@ -47,6 +47,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Set;
 import java.util.List;
 
@@ -55,6 +56,8 @@ import java.util.List;
 @PreAuthorize("hasRole('DRIVER')")
 @RequiredArgsConstructor
 public class DriverMobileController {
+
+    private static final ZoneId DRIVER_EVENT_TIME_ZONE = ZoneId.of("Africa/Johannesburg");
 
     private final DriverRepository driverRepository;
     private final TripRepository tripRepository;
@@ -337,9 +340,14 @@ public class DriverMobileController {
     }
 
     private void validateEventTime(LocalDateTime occurredAt) {
-        if (occurredAt != null && occurredAt.isAfter(LocalDateTime.now().plusMinutes(5))) {
+        if (isEventTimeTooFarAhead(occurredAt)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event time cannot be in the future");
         }
+    }
+
+    static boolean isEventTimeTooFarAhead(LocalDateTime occurredAt) {
+        return occurredAt != null
+                && occurredAt.isAfter(LocalDateTime.now(DRIVER_EVENT_TIME_ZONE).plusMinutes(5));
     }
 
     private TimesheetEntryDTO toTimesheetDto(TimesheetEntry entry) {
