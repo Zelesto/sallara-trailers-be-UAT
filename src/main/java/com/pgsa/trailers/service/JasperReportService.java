@@ -31,8 +31,11 @@ public class JasperReportService {
     private static final DateTimeFormatter DATE_FORMATTER =
         DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm");
 
-    private static final String LOGO_URL =
-        "https://trailers-backend.onrender.com/logo.png";
+    private final ReportBrandingService reportBrandingService;
+
+    public JasperReportService(ReportBrandingService reportBrandingService) {
+        this.reportBrandingService = reportBrandingService;
+    }
 
     // ============================================================
     // EXISTING REPORTS — trips / loads / fuel
@@ -151,7 +154,7 @@ private Map<String, Object> buildPivotParams(Map<String, Object> data) {
     Map<String, Object> params = new HashMap<>();
     params.put("companyName", "Trailers");
     params.put("reportTitle", getStringOr(data, "title", "Pivot Report"));
-    params.put("logoUrl", LOGO_URL);
+    params.put("logoUrl", reportBrandingService.getLogoImage());
     params.put("subtitle", getStringOr(data, "subtitle", ""));
     params.put("groupLabel", getStringOr(data, "groupLabel", "Group"));
     params.put("pivotLabel", getStringOr(data, "pivotLabel", "—"));
@@ -243,7 +246,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Trip Report");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
         params.put("tripNumber", getString(data, "tripNumber"));
         params.put("customerName", getString(data, "customerName"));
         params.put("customerCode", getString(data, "customerCode"));
@@ -273,7 +276,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Load Report");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
         params.put("loadNumber", getString(data, "loadNumber"));
         params.put("status", getString(data, "status"));
         params.put("description", getString(data, "description"));
@@ -294,7 +297,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Fuel Consumption Report");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
         params.put("vehicleRegistration", getString(data, "vehicleRegistration"));
         params.put("startDate", getString(data, "startDate"));
         params.put("endDate", getString(data, "endDate"));
@@ -315,7 +318,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Stock on Hand");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
 
         // Filters shown in the header
         params.put("locationName", getStringOr(data, "locationName", "All Locations"));
@@ -342,7 +345,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Low Stock / Reorder Report");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
 
         params.put("locationName", getStringOr(data, "locationName", "All Locations"));
         params.put("categoryFilter", getStringOr(data, "categoryFilter", "All Categories"));
@@ -359,7 +362,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Inventory Movements");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
 
         params.put("startDate", getStringOr(data, "startDate", "Beginning"));
         params.put("endDate", getStringOr(data, "endDate", "Today"));
@@ -384,7 +387,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Stock Valuation");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
 
         params.put("groupBy", getStringOr(data, "groupBy", "Category"));
         params.put("locationName", getStringOr(data, "locationName", "All Locations"));
@@ -403,7 +406,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Inventory Issues Register");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
 
         params.put("issueType", getStringOr(data, "issueType", "All Types"));
         params.put("statusFilter", getStringOr(data, "statusFilter", "All Statuses"));
@@ -426,7 +429,7 @@ private String safeStr(Object v) {
         Map<String, Object> params = new HashMap<>();
         params.put("companyName", "Trailers");
         params.put("reportTitle", "Inventory Item Detail");
-        params.put("logoUrl", LOGO_URL);
+        params.put("logoUrl", reportBrandingService.getLogoImage());
 
         // Identity
         params.put("sku", getString(data, "sku"));

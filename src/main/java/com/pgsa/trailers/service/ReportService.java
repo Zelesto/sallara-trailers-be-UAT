@@ -55,12 +55,12 @@ public class ReportService {
     private final VehicleIssueRepository vehicleIssueRepository;
     private final DriverIssueRepository driverIssueRepository;
     private final DriverRepository driverRepository;
+    private final ReportBrandingService reportBrandingService;
 
     private static final DateTimeFormatter DATE_FORMATTER =
         DateTimeFormatter.ofPattern("dd MMM yyyy");
     private static final DateTimeFormatter TIME_FORMATTER =
         DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm");
-    private static final String LOGO_URL = "https://trailers-backend.onrender.com/logo.png";
 
     // ============================================================
     // TRIP (unchanged)
@@ -151,8 +151,8 @@ public class ReportService {
         <div class="container">
             <div class="header">
                 <div class="logo-container">
-                    <img src="%s" alt="SNL Trailers" class="logo-img" onerror="this.style.display='none'">
-                    <div class="logo-text">🚛 <span>SNL</span> Trailers</div>
+                    <img src="%s" alt="Sallara Nationwide Logistics" class="logo-img">
+                    <div class="logo-text"><span>Sallara</span> Nationwide Logistics</div>
                 </div>
                 <div class="subtitle">Logistics &amp; Trucking Operations</div>
                 <div class="report-title">Trip Report</div>
@@ -210,7 +210,7 @@ public class ReportService {
             </div>
 
             <div class="footer">
-                <strong>SNL Trailers</strong> • Generated: %s • Confidential
+                <strong>Sallara Nationwide Logistics</strong> • Generated: %s • Confidential
             </div>
         </div>
     </body>
@@ -218,7 +218,7 @@ public class ReportService {
     """.formatted(
         trip.getTripNumber(),
         statusColor, statusTextColor,
-        LOGO_URL,
+        reportBrandingService.getLogoDataUri(),
         trip.getTripNumber(), LocalDateTime.now().format(TIME_FORMATTER),
         trip.getTripNumber(),
         statusColor, statusTextColor, trip.getStatus() != null ? trip.getStatus() : "N/A",
@@ -381,8 +381,8 @@ private String generateLoadHTML(LoadReportDTO load) {
         <div class="container">
             <div class="header">
                 <div class="logo-container">
-                    <img src="%s" alt="SNL Trailers" class="logo-img" onerror="this.style.display='none'">
-                    <div class="logo-text">📦 <span>SNL</span> Trailers</div>
+                    <img src="%s" alt="Sallara Nationwide Logistics" class="logo-img">
+                    <div class="logo-text"><span>Sallara</span> Nationwide Logistics</div>
                 </div>
                 <div class="subtitle">Logistics &amp; Trucking Operations</div>
                 <div class="report-title">Load Report</div>
@@ -452,7 +452,7 @@ private String generateLoadHTML(LoadReportDTO load) {
             </div>
 
             <div class="footer">
-                <strong>SNL Trailers</strong> • Generated: %s • Confidential
+                <strong>Sallara Nationwide Logistics</strong> • Generated: %s • Confidential
             </div>
         </div>
     </body>
@@ -460,7 +460,7 @@ private String generateLoadHTML(LoadReportDTO load) {
     """.formatted(
         load.getLoadNumber(),
         statusColor, statusTextColor,
-        LOGO_URL,
+        reportBrandingService.getLogoDataUri(),
         load.getLoadNumber(), LocalDateTime.now().format(TIME_FORMATTER),
         load.getLoadNumber(),
         statusColor, statusTextColor, load.getStatus() != null ? load.getStatus() : "N/A",
@@ -596,8 +596,8 @@ private String generateLoadHTML(LoadReportDTO load) {
         <div class="container">
             <div class="header">
                 <div class="logo-container">
-                    <img src="%s" alt="SNL Trailers" class="logo-img" onerror="this.style.display='none'">
-                    <div class="logo-text">⛽ <span>SNL</span> Trailers</div>
+                    <img src="%s" alt="Sallara Nationwide Logistics" class="logo-img">
+                    <div class="logo-text"><span>Sallara</span> Nationwide Logistics</div>
                 </div>
                 <div class="report-title">Fuel Consumption Report</div>
                 <div style="font-size: 12px; color: #6B7280; margin-top: 4px;">
@@ -647,14 +647,14 @@ private String generateLoadHTML(LoadReportDTO load) {
             </div>
 
             <div class="footer">
-                <strong>SNL Trailers</strong> • Generated: %s • Confidential
+                <strong>Sallara Nationwide Logistics</strong> • Generated: %s • Confidential
             </div>
         </div>
     </body>
     </html>
     """.formatted(
         vehicleDisplay,
-        LOGO_URL,
+        reportBrandingService.getLogoDataUri(),
         vehicleDisplay,
         report.getStartDate() != null ? report.getStartDate() : "N/A",
         report.getEndDate() != null ? report.getEndDate() : "N/A",
@@ -1947,8 +1947,8 @@ r.put("itemName", _iid instanceof Number
           <div class="container">
             <div class="header">
               <div class="logo-container">
-                <img src="%s" alt="SNL Trailers" class="logo-img" onerror="this.style.display='none'">
-                <div class="logo-text">%s <span>SNL</span> Trailers</div>
+                <img src="%s" alt="Sallara Nationwide Logistics" class="logo-img">
+                <div class="logo-text">%s <span>Sallara</span> Nationwide Logistics</div>
               </div>
               <div class="subtitle">Logistics &amp; Trucking Operations</div>
               <div class="report-title">%s</div>
@@ -1961,7 +1961,7 @@ r.put("itemName", _iid instanceof Number
               <button class="print-btn" onclick="window.print()">🖨️ Print / Save as PDF</button>
             </div>
             <div class="footer">
-              <strong>SNL Trailers</strong> • Generated: %s • Confidential
+              <strong>Sallara Nationwide Logistics</strong> • Generated: %s • Confidential
             </div>
           </div>
         </body>
@@ -1971,7 +1971,7 @@ r.put("itemName", _iid instanceof Number
                 accentColor, accentColor, accentLightColor,
                 accentColor,
                 accentColor, accentLightColor,
-                LOGO_URL, emoji,
+                reportBrandingService.getLogoDataUri(), emoji,
                 esc(title),
                 esc(filterLine), LocalDateTime.now().format(TIME_FORMATTER),
                 statsBlock,

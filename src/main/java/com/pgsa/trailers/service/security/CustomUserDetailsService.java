@@ -22,17 +22,19 @@ public class CustomUserDetailsService implements UserDetailsService {
     private final AppUserRepository userRepository;
 
     @Override
-    @Transactional(readOnly = true) // ADD THIS ANNOTATION
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        log.debug("Loading user by email: {}", email);
+    @Transactional(readOnly = true)
+    public UserDetails loadUserByUsername(String loginIdentifier) throws UsernameNotFoundException {
+        String identifier = loginIdentifier == null ? "" : loginIdentifier.trim();
+        log.debug("Loading account for authentication");
 
-        AppUser appUser = userRepository.findByEmailIgnoreCase(email)
+        AppUser appUser = userRepository.findByEmailIgnoreCase(identifier)
+                .or(() -> userRepository.findByUsernameIgnoreCase(identifier))
                 .orElseThrow(() -> {
-                    log.warn("User not found with email: {}", email);
-                    return new UsernameNotFoundException("User not found with email: " + email);
+                    log.warn("No account found for authentication identifier");
+                    return new UsernameNotFoundException("Account not found");
                 });
 
-        log.debug("Found user: {}, enabled: {}", appUser.getEmail(), appUser.isEnabled());
+        log.debug("Account details loaded, enabled: {}", appUser.isEnabled());
 
         // Force initialization of roles within transaction
         var authorities = appUser.getRoles().stream()

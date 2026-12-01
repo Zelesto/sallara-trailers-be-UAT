@@ -9,7 +9,7 @@
 
     <parameter name="companyName" class="java.lang.String"/>
     <parameter name="reportTitle" class="java.lang.String"/>
-    <parameter name="logoUrl" class="java.lang.String"/>
+    <parameter name="logoUrl" class="java.awt.Image"/>
     <parameter name="sku" class="java.lang.String"/>
     <parameter name="name" class="java.lang.String"/>
     <parameter name="category" class="java.lang.String"/>

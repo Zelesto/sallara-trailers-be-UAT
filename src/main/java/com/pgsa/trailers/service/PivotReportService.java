@@ -31,11 +31,11 @@ public class PivotReportService {
     private final LoadRepository loadRepository;
     private final FuelSlipRepository fuelSlipRepository;
     private final VehicleRepository vehicleRepository;
+    private final ReportBrandingService reportBrandingService;
 
     private static final DateTimeFormatter DATE_FMT  = DateTimeFormatter.ofPattern("dd MMM yyyy");
     private static final DateTimeFormatter TIME_FMT  = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm");
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("MMM yyyy");
-    private static final String LOGO_URL = "https://trailers-backend.onrender.com/logo.png";
 
     private static final Set<String> ENTITIES = Set.of("TRIPS", "LOADS", "FUEL");
     private static final Set<String> GROUPERS = Set.of(
@@ -168,7 +168,7 @@ public class PivotReportService {
         data.put("rowCount", rows.size());
         data.put("recordCount", records.size());
         data.put("generated", LocalDateTime.now().format(TIME_FMT));
-        data.put("logoUrl", LOGO_URL);
+        data.put("logoUrl", reportBrandingService.getLogoDataUri());
 
         log.info("📊 Pivot: {} by {} × {} — {} rows, {} records",
                  ent, g, (p == null ? "—" : p), rows.size(), records.size());
@@ -284,8 +284,8 @@ public class PivotReportService {
           <div class="container">
             <div class="header">
               <div class="logo-container">
-                <img src="%s" alt="SNL Trailers" class="logo-img" onerror="this.style.display='none'">
-                <div class="logo-text">📊 <span>SNL</span> Trailers</div>
+                <img src="%s" alt="Sallara Nationwide Logistics" class="logo-img">
+                <div class="logo-text"><span>Sallara</span> Nationwide Logistics</div>
               </div>
               <div class="subtitle">Logistics &amp; Trucking Operations</div>
               <div class="report-title">%s</div>
@@ -300,7 +300,7 @@ public class PivotReportService {
               <button class="print-btn" onclick="window.print()">🖨️ Print / Save as PDF</button>
             </div>
             <div class="footer">
-              <strong>SNL Trailers</strong> • Generated: %s • Confidential
+              <strong>Sallara Nationwide Logistics</strong> • Generated: %s • Confidential
             </div>
           </div>
         </body>

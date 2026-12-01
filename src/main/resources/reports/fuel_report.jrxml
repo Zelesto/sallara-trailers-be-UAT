@@ -8,7 +8,7 @@
 
     <parameter name="companyName" class="java.lang.String"/>
     <parameter name="reportTitle" class="java.lang.String"/>
-    <parameter name="logoUrl" class="java.lang.String"/>
+    <parameter name="logoUrl" class="java.awt.Image"/>
     <parameter name="vehicleRegistration" class="java.lang.String"/>
     <parameter name="startDate" class="java.lang.String"/>
     <parameter name="endDate" class="java.lang.String"/>

@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import com.pgsa.trailers.service.PivotReportService;
@@ -36,6 +37,7 @@ public class ReportController {
     // HTML REPORTS — TRIPS / LOADS / FUEL
     // ============================================================
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'DISPATCHER')")
     @PostMapping(
         value = "/trip/{tripNumber}",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -56,6 +58,7 @@ public class ReportController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'DISPATCHER')")
     @PostMapping(
         value = "/load/{loadNumber}",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -76,6 +79,7 @@ public class ReportController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'FINANCE')")
     @PostMapping(
         value = "/fuel",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -102,6 +106,7 @@ public class ReportController {
     // INVENTORY — HTML REPORTS
     // ============================================================
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/stock-on-hand",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -129,6 +134,7 @@ public class ReportController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/low-stock",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -150,6 +156,7 @@ public class ReportController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/movements",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -176,6 +183,7 @@ public class ReportController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/valuation",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -198,6 +206,7 @@ public class ReportController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/issues",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -224,6 +233,7 @@ public class ReportController {
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/item/{itemId}",
         produces = MediaType.APPLICATION_JSON_VALUE
@@ -245,6 +255,7 @@ public class ReportController {
     }
 
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER')")
     @PostMapping(
     value = "/analytics/pivot",
     produces = MediaType.APPLICATION_JSON_VALUE
@@ -274,6 +285,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
     // PDF REPORTS — TRIPS / LOADS / FUEL
     // ============================================================
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'DISPATCHER')")
     @PostMapping(
         value = "/trip/{tripNumber}/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -294,6 +306,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'DISPATCHER')")
     @PostMapping(
         value = "/load/{loadNumber}/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -314,6 +327,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'FINANCE')")
     @PostMapping(
         value = "/fuel/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -341,6 +355,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
     // INVENTORY — PDF REPORTS
     // ============================================================
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/stock-on-hand/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -372,6 +387,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/low-stock/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -397,6 +413,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/movements/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -423,6 +440,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/valuation/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -450,6 +468,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/issues/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -482,6 +501,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
         }
     }
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'INVENTORY')")
     @PostMapping(
         value = "/inventory/item/{itemId}/pdf",
         produces = MediaType.APPLICATION_PDF_VALUE
@@ -503,6 +523,7 @@ public ResponseEntity<Map<String, Object>> generatePivotReportHTML(
     }
 
 
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER')")
     @PostMapping(
     value = "/analytics/pivot/pdf",
     produces = MediaType.APPLICATION_PDF_VALUE

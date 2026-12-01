@@ -471,6 +471,17 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
     @Query("SELECT t FROM Trip t WHERE t.actualStartDate BETWEEN :startDate AND :endDate")
     List<Trip> findByActualStartDateBetween(@Param("startDate") LocalDateTime startDate,
                                              @Param("endDate") LocalDateTime endDate);
+
+    @Query("""
+            SELECT t FROM Trip t
+            WHERE (t.plannedStartDate BETWEEN :startDate AND :endDate)
+               OR (t.plannedEndDate BETWEEN :startDate AND :endDate)
+               OR (t.actualStartDate BETWEEN :startDate AND :endDate)
+               OR (t.actualEndDate BETWEEN :startDate AND :endDate)
+               OR (t.actualStartDate <= :startDate AND t.actualEndDate >= :endDate)
+            """)
+    List<Trip> findTripsOverlappingDateRange(@Param("startDate") LocalDateTime startDate,
+                                              @Param("endDate") LocalDateTime endDate);
     
     @Query("SELECT t FROM Trip t WHERE t.driver.id = :driverId AND t.plannedStartDate BETWEEN :startDate AND :endDate")
     List<Trip> findDriverTripsBetweenDates(@Param("driverId") Long driverId,

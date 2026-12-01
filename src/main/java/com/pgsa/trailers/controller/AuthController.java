@@ -21,7 +21,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.transaction.annotation.Transactional;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -149,7 +148,6 @@ public class AuthController {
     // ========== AUTH ENDPOINTS ==========
     
     @PostMapping("/login")
-    @Transactional
     public ResponseEntity<?> login(@RequestBody LoginRequest request) {
         try {
             Authentication authentication = authenticationManager.authenticate(
@@ -157,7 +155,7 @@ public class AuthController {
             );
 
             UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-            AppUserDTO userDTO = userService.getUserByEmail(request.getEmail());
+            AppUserDTO userDTO = userService.getUserByEmail(userDetails.getUsername());
 
             String token = jwtService.generateToken(userDetails, userDTO.getId(), userDTO.getEmail());
 

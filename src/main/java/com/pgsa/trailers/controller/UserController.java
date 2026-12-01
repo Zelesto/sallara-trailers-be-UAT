@@ -12,7 +12,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Set;
 
 @RestController
 @RequestMapping("/api/users")
@@ -25,7 +24,6 @@ public class UserController {
     @PostMapping
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<AppUserDTO> createUser(@Valid @RequestBody UserRequest request) {
-        applyDefaults(request);
         AppUserDTO createdUser = userService.createUser(request);
         return ResponseEntity.ok(createdUser);
     }
@@ -52,7 +50,6 @@ public class UserController {
     public ResponseEntity<AppUserDTO> updateUser(
             @PathVariable Long id,
             @Valid @RequestBody UserRequest request) {
-        applyDefaults(request);
         AppUserDTO updatedUser = userService.updateUser(id, request);
         return ResponseEntity.ok(updatedUser);
     }
@@ -78,27 +75,4 @@ public class UserController {
         return ResponseEntity.ok(user);
     }
 
-    // ---------------- Helpers ----------------
-
-    /**
-     * Apply safe defaults if fields are missing in the request.
-     */
-    private void applyDefaults(UserRequest request) {
-        // Default enabled flag
-        if (request.isEnabled() == false) {
-            request.setEnabled(true);
-        }
-
-        // Default role assignment if none provided
-        if (request.getRoleIds() == null || request.getRoleIds().isEmpty()) {
-            // fallback to USER role (must exist in DB)
-            request.setRoleIds(Set.of(2L)); // e.g., DISPATCHER or USER role ID
-        }
-
-        // Default password handling for updates
-        if (request.getPassword() == null || request.getPassword().isBlank()) {
-            // For create, password is required (service enforces this).
-            // For update, leave it null so service won't overwrite.
-        }
-    }
 }

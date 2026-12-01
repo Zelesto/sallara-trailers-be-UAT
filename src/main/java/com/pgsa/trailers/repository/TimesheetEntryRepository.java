@@ -18,6 +18,8 @@ public interface TimesheetEntryRepository extends JpaRepository<TimesheetEntry, 
 
     List<TimesheetEntry> findByDriverIdAndEntryDateBetween(Long driverId, LocalDate startDate, LocalDate endDate);
 
+    List<TimesheetEntry> findByEntryDateBetween(LocalDate startDate, LocalDate endDate);
+
     List<TimesheetEntry> findByDriverIdAndPunchStatus(Long driverId, String punchStatus);
 
     List<TimesheetEntry> findByDriverIdAndEntryDate(Long driverId, LocalDate entryDate);

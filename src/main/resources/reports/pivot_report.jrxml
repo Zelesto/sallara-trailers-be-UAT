@@ -9,7 +9,7 @@
 
     <parameter name="companyName" class="java.lang.String"/>
     <parameter name="reportTitle" class="java.lang.String"/>
-    <parameter name="logoUrl" class="java.lang.String"/>
+    <parameter name="logoUrl" class="java.awt.Image"/>
     <parameter name="subtitle" class="java.lang.String"/>
     <parameter name="groupLabel" class="java.lang.String"/>
     <parameter name="pivotLabel" class="java.lang.String"/>

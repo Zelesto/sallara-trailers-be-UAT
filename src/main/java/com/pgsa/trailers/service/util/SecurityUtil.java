@@ -1,6 +1,8 @@
 package com.pgsa.trailers.service.util;
 
 import com.pgsa.trailers.entity.security.AppUser;
+import com.pgsa.trailers.repository.AppUserRepository;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -8,7 +10,10 @@ import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class SecurityUtil {
+
+    private final AppUserRepository userRepository;
 
     /**
      * Get the currently authenticated user
@@ -16,7 +21,7 @@ public class SecurityUtil {
     public AppUser getAuthenticatedUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
-        if (auth == null || !auth.isAuthenticated()) {
+        if (auth == null || !auth.isAuthenticated() || auth.getPrincipal() instanceof String) {
             log.error("No authenticated user found in security context");
             throw new IllegalStateException("No authenticated user");
         }
@@ -28,8 +33,11 @@ public class SecurityUtil {
             return user;
         }
 
-        log.error("Authenticated principal is not AppUser: {}", principal.getClass().getName());
-        throw new IllegalStateException("Authenticated principal is not AppUser");
+        return userRepository.findByEmailIgnoreCase(auth.getName())
+                .orElseThrow(() -> {
+                    log.error("Authenticated account could not be resolved");
+                    return new IllegalStateException("Authenticated user not found");
+                });
     }
 
     /**

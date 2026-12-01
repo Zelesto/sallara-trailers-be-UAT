@@ -3,35 +3,46 @@ package com.pgsa.trailers.controller;
 
 import com.pgsa.trailers.dto.PunchRequestDTO;
 import com.pgsa.trailers.dto.TimesheetEntryDTO;
+import com.pgsa.trailers.entity.assets.Driver;
 import com.pgsa.trailers.entity.attendance.TimesheetEntry;
+import com.pgsa.trailers.repository.DriverRepository;
 import com.pgsa.trailers.service.TimesheetService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Slf4j
 @RestController
 @RequestMapping("/api/timesheet")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'DISPATCHER', 'DRIVER')")
 public class TimesheetController {
 
     private final TimesheetService timesheetService;
+    private final DriverRepository driverRepository;
 
     @PostMapping("/punch")
-public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request) {
+public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request, Authentication authentication) {
+    if (request == null) {
+        return ResponseEntity.badRequest().body("Punch request is required");
+    }
+
     log.info("POST /api/timesheet/punch - Driver: {}, Type: {}", request.getDriverId(), request.getPunchType());
     
     // Validate driverId
     if (request.getDriverId() == null) {
         return ResponseEntity.badRequest().body("Driver ID is required");
     }
+    ensureDriverAccess(request.getDriverId(), authentication);
     
     try {
         TimesheetEntry entry = timesheetService.punch(request);
@@ -49,7 +60,9 @@ public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request) {
     public ResponseEntity<List<TimesheetEntry>> getEntriesByDriver(
             @PathVariable Long driverId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            Authentication authentication) {
+        ensureDriverAccess(driverId, authentication);
         log.info("GET /api/timesheet/driver/{}", driverId);
         try {
             List<TimesheetEntry> entries = timesheetService.getEntriesByDriver(driverId, startDate, endDate);
@@ -64,7 +77,9 @@ public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request) {
     public ResponseEntity<BigDecimal> getTotalHours(
             @PathVariable Long driverId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            Authentication authentication) {
+        ensureDriverAccess(driverId, authentication);
         log.info("GET /api/timesheet/driver/{}/hours", driverId);
         try {
             BigDecimal hours = timesheetService.getTotalHours(driverId, startDate, endDate);
@@ -76,7 +91,9 @@ public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request) {
     }
 
     @GetMapping("/driver/{driverId}/active")
-    public ResponseEntity<TimesheetEntry> getActiveEntry(@PathVariable Long driverId) {
+    public ResponseEntity<TimesheetEntry> getActiveEntry(
+            @PathVariable Long driverId, Authentication authentication) {
+        ensureDriverAccess(driverId, authentication);
         log.info("GET /api/timesheet/driver/{}/active", driverId);
         try {
             TimesheetEntry entry = timesheetService.findActiveEntry(driverId);
@@ -84,6 +101,22 @@ public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request) {
         } catch (Exception e) {
             log.error("Error fetching active entry: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    private void ensureDriverAccess(Long requestedDriverId, Authentication authentication) {
+        boolean canViewAllDrivers = authentication.getAuthorities().stream()
+                .anyMatch(authority -> List.of(
+                                "ROLE_SUPER_ADMIN", "ROLE_MANAGER", "ROLE_DISPATCHER")
+                        .contains(authority.getAuthority()));
+        if (canViewAllDrivers) {
+            return;
+        }
+
+        Driver driver = driverRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new AccessDeniedException("Driver account is not linked to a driver record"));
+        if (!driver.getId().equals(requestedDriverId)) {
+            throw new AccessDeniedException("Drivers can only access their own timesheet");
         }
     }
 }

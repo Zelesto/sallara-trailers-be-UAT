@@ -9,7 +9,7 @@
     <!-- Parameters -->
     <parameter name="companyName" class="java.lang.String"/>
     <parameter name="reportTitle" class="java.lang.String"/>
-    <parameter name="logoUrl" class="java.lang.String"/>
+    <parameter name="logoUrl" class="java.awt.Image"/>
     <parameter name="tripNumber" class="java.lang.String"/>
     <parameter name="customerName" class="java.lang.String"/>
     <parameter name="customerCode" class="java.lang.String"/>
