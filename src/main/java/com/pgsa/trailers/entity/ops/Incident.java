@@ -1,5 +1,7 @@
 package com.pgsa.trailers.entity.ops;
 
+import com.pgsa.trailers.entity.assets.Driver;
+import com.pgsa.trailers.entity.assets.Vehicle;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.springframework.data.annotation.CreatedDate;
@@ -20,8 +22,16 @@ public class Incident {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "trip_id", nullable = false)
+    @JoinColumn(name = "trip_id")
     private Trip trip;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "driver_id")
+    private Driver driver;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vehicle_id")
+    private Vehicle vehicle;
 
     @Column(name = "incident_type", nullable = false)
     private String incidentType;

@@ -9,6 +9,7 @@ import com.pgsa.trailers.dto.PunchRequestDTO;
 import com.pgsa.trailers.dto.TimesheetEntryDTO;
 import com.pgsa.trailers.dto.TripResponse;
 import com.pgsa.trailers.entity.assets.Driver;
+import com.pgsa.trailers.entity.assets.Vehicle;
 import com.pgsa.trailers.entity.attendance.LeaveBalance;
 import com.pgsa.trailers.entity.attendance.LeaveRequest;
 import com.pgsa.trailers.entity.attendance.DriverMoneyRequest;
@@ -21,6 +22,7 @@ import com.pgsa.trailers.repository.DriverMoneyRequestRepository;
 import com.pgsa.trailers.repository.DriverTripUpdateRepository;
 import com.pgsa.trailers.repository.LeaveTypeRepository;
 import com.pgsa.trailers.repository.TripRepository;
+import com.pgsa.trailers.repository.VehicleRepository;
 import com.pgsa.trailers.service.FuelSlipService;
 import com.pgsa.trailers.service.IncidentService;
 import com.pgsa.trailers.service.DriverMobileActionService;
@@ -60,6 +62,7 @@ public class DriverMobileController {
     private static final ZoneId DRIVER_EVENT_TIME_ZONE = ZoneId.of("Africa/Johannesburg");
 
     private final DriverRepository driverRepository;
+    private final VehicleRepository vehicleRepository;
     private final TripRepository tripRepository;
     private final TripResponseMapper tripResponseMapper;
     private final TimesheetService timesheetService;
@@ -171,6 +174,25 @@ public class DriverMobileController {
         validateEventTime(request.getOccurredAt());
         return actionService.execute(driver, clientActionId, "INCIDENT", IncidentDTO.class,
                 () -> incidentService.createIncident(tripId, request));
+    }
+
+    @PostMapping("/incidents")
+    @ResponseStatus(HttpStatus.CREATED)
+    public IncidentDTO reportStandaloneIncident(
+            @RequestHeader("X-Client-Action-Id") String clientActionId,
+            @Valid @RequestBody CreateIncidentRequest request) {
+        Driver driver = getCurrentDriver();
+        validateEventTime(request.getOccurredAt());
+        Long vehicleId = driver.getAssignedVehicleId();
+        if (vehicleId == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No vehicle is currently assigned to this driver");
+        }
+        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The assigned vehicle could not be found"));
+        return actionService.execute(driver, clientActionId, "STANDALONE_INCIDENT", IncidentDTO.class,
+                () -> incidentService.createStandaloneIncident(driver, vehicle, request));
     }
 
     @GetMapping("/fuel-slips")

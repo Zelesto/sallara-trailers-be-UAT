@@ -17,6 +17,9 @@ public class IncidentDTO {
     private Long id;
     private Long tripId;
     private String tripNumber;
+    private Long driverId;
+    private Long vehicleId;
+    private String vehicleRegistration;
     private String incidentType;
     private String severity;
     private String description;

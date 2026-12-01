@@ -4,6 +4,8 @@ import com.pgsa.trailers.dto.CreateIncidentRequest;
 import com.pgsa.trailers.dto.IncidentDTO;
 import com.pgsa.trailers.dto.IncidentStatsDTO;
 import com.pgsa.trailers.dto.UpdateIncidentRequest;
+import com.pgsa.trailers.entity.assets.Driver;
+import com.pgsa.trailers.entity.assets.Vehicle;
 import com.pgsa.trailers.entity.ops.Incident;
 import com.pgsa.trailers.entity.ops.Trip;
 import com.pgsa.trailers.entity.ResourceNotFoundException;
@@ -34,12 +36,29 @@ public class IncidentService {
      */
     public IncidentDTO createIncident(Long tripId, CreateIncidentRequest request) {
         log.info("Creating incident for tripId: {}", tripId);
-        
+
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip", "id", tripId));
 
-        Incident incident = new Incident();
+        Incident incident = buildIncident(request);
         incident.setTrip(trip);
+        Incident saved = incidentRepository.save(incident);
+        log.info("✅ Created incident {} for trip {}", saved.getId(), tripId);
+        return toDTO(saved);
+    }
+
+    public IncidentDTO createStandaloneIncident(Driver driver, Vehicle vehicle, CreateIncidentRequest request) {
+        Incident incident = buildIncident(request);
+        incident.setDriver(driver);
+        incident.setVehicle(vehicle);
+        Incident saved = incidentRepository.save(incident);
+        log.info("Created standalone incident {} for driver {} and vehicle {}",
+                saved.getId(), driver.getId(), vehicle.getId());
+        return toDTO(saved);
+    }
+
+    private Incident buildIncident(CreateIncidentRequest request) {
+        Incident incident = new Incident();
         incident.setIncidentType(request.getIncidentType());
         incident.setSeverity(request.getSeverity() != null ? request.getSeverity() : "MEDIUM");
         incident.setDescription(request.getDescription());
@@ -47,34 +66,14 @@ public class IncidentService {
         incident.setRequiresAssistance(request.getRequiresAssistance() != null ? request.getRequiresAssistance() : false);
         incident.setResolved(false);
         incident.setReportedAt(request.getOccurredAt() != null ? request.getOccurredAt() : LocalDateTime.now());
-        
-        // Set optional payment fields
-        if (request.getAmount() != null) {
-            incident.setAmount(request.getAmount());
-        }
-        if (request.getPaymentMethod() != null) {
-            incident.setPaymentMethod(request.getPaymentMethod());
-        }
-        if (request.getReferenceNumber() != null) {
-            incident.setReferenceNumber(request.getReferenceNumber());
-        }
-        if (request.getVoucherType() != null) {
-            incident.setVoucherType(request.getVoucherType());
-        }
-        if (request.getEventType() != null) {
-            incident.setEventType(request.getEventType());
-        }
-        if (request.getDirection() != null) {
-            incident.setDirection(request.getDirection());
-        }
-        if (request.getAdditionalNotes() != null) {
-            incident.setAdditionalNotes(request.getAdditionalNotes());
-        }
-        
-        Incident saved = incidentRepository.save(incident);
-        log.info("✅ Created incident {} for trip {}", saved.getId(), tripId);
-        
-        return toDTO(saved);
+        incident.setAmount(request.getAmount());
+        incident.setPaymentMethod(request.getPaymentMethod());
+        incident.setReferenceNumber(request.getReferenceNumber());
+        incident.setVoucherType(request.getVoucherType());
+        incident.setEventType(request.getEventType());
+        incident.setDirection(request.getDirection());
+        incident.setAdditionalNotes(request.getAdditionalNotes());
+        return incident;
     }
 
     /**
@@ -353,6 +352,13 @@ public class IncidentService {
         if (incident.getTrip() != null) {
             dto.setTripId(incident.getTrip().getId());
             dto.setTripNumber(incident.getTrip().getTripNumber());
+        }
+        if (incident.getDriver() != null) {
+            dto.setDriverId(incident.getDriver().getId());
+        }
+        if (incident.getVehicle() != null) {
+            dto.setVehicleId(incident.getVehicle().getId());
+            dto.setVehicleRegistration(incident.getVehicle().getRegistrationNumber());
         }
         
         dto.setIncidentType(incident.getIncidentType());
