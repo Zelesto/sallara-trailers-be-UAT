@@ -200,7 +200,7 @@ public class VehicleDTO {
         dto.setCategory(vehicle.getCategory());
         // ✅ FIXED: Remove .name() - vehicleType is now a String
         dto.setVehicleType(vehicle.getVehicleType());
-        dto.setIsActive(vehicle.getIsActive());
+        dto.setIsActive(vehicle.isActive());
         dto.setVersion(vehicle.getVersion());
         dto.setCurrentValue(vehicle.getCurrentValue());
         dto.setPurchaseDate(vehicle.getPurchaseDate());

@@ -107,7 +107,7 @@ public class UserService {
     // ---------------- Helpers ----------------
 
     private void validateUniqueEmail(String email) {
-        if (userRepository.existsByEmail(email)) {
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already exists: " + email);
         }
     }
@@ -127,7 +127,7 @@ public class UserService {
     }
 
     private void validateUniqueUsername(String username, Long excludeId) {
-        userRepository.findByEmailIgnoreCase(username).ifPresent(existing -> {
+        userRepository.findByUsernameIgnoreCase(username).ifPresent(existing -> {
             if (!existing.getId().equals(excludeId)) {
                 throw new IllegalArgumentException("Username already exists: " + username);
             }

@@ -282,30 +282,9 @@ public class VehicleService {
     @Transactional
     public Vehicle createVehicle(Vehicle vehicle) {
         log.info("Creating vehicle with registration: {}", vehicle.getRegistrationNumber());
-
-        if (vehicleRepository.findByRegistrationNumber(vehicle.getRegistrationNumber()).isPresent()) {
-            throw new RuntimeException("Vehicle with registration " + vehicle.getRegistrationNumber() + " already exists");
-        }
-        if (vehicle.getVin() != null && vehicleRepository.findByVin(vehicle.getVin()).isPresent()) {
-            throw new RuntimeException("Vehicle with VIN " + vehicle.getVin() + " already exists");
-        }
-        if (vehicle.getFleetNumber() != null && vehicleRepository.findByFleetNumber(vehicle.getFleetNumber()).isPresent()) {
-            throw new RuntimeException("Vehicle with fleet number " + vehicle.getFleetNumber() + " already exists");
-        }
-
-        if (vehicle.getStatus() == null) {
-            vehicle.setStatus(STATUS_ACTIVE);
-        }
-        if (vehicle.getIsActive() == null) {
-            vehicle.setIsActive(true);
-        }
-        if (vehicle.getVersion() == null) {
-            vehicle.setVersion(0);
-        }
-        if (vehicle.getIncidentsLogged() == null) {
-            vehicle.setIncidentsLogged(0);
-        }
-        
+        normalizeVehicleIdentifiers(vehicle);
+        validateUniqueIdentifiers(vehicle, null);
+        initializeVehicle(vehicle);
         vehicle.calculateNextService();
         
         Vehicle saved = vehicleRepository.save(vehicle);
@@ -319,17 +298,9 @@ public class VehicleService {
         
         Vehicle vehicle = new Vehicle();
         mapDtoToEntity(dto, vehicle);
-        
-        if (vehicleRepository.findByRegistrationNumber(vehicle.getRegistrationNumber()).isPresent()) {
-            throw new RuntimeException("Vehicle with registration " + vehicle.getRegistrationNumber() + " already exists");
-        }
-        if (vehicle.getVin() != null && vehicleRepository.findByVin(vehicle.getVin()).isPresent()) {
-            throw new RuntimeException("Vehicle with VIN " + vehicle.getVin() + " already exists");
-        }
-        if (vehicle.getFleetNumber() != null && vehicleRepository.findByFleetNumber(vehicle.getFleetNumber()).isPresent()) {
-            throw new RuntimeException("Vehicle with fleet number " + vehicle.getFleetNumber() + " already exists");
-        }
-        
+        normalizeVehicleIdentifiers(vehicle);
+        validateUniqueIdentifiers(vehicle, null);
+        initializeVehicle(vehicle);
         vehicle.calculateNextService();
         Vehicle saved = vehicleRepository.save(vehicle);
         log.info("✅ Successfully created vehicle from DTO with ID: {}", saved.getId());
@@ -344,6 +315,8 @@ public class VehicleService {
         
         Vehicle vehicle = getVehicleById(id);
         mapDtoToEntity(dto, vehicle);
+        normalizeVehicleIdentifiers(vehicle);
+        validateUniqueIdentifiers(vehicle, id);
         vehicle.calculateNextService();
 
         log.info("Saving vehicle - registration: {}, make: {}, model: {}, vehicleType: {}, status: {}", 
@@ -571,6 +544,69 @@ public class VehicleService {
             } else {
                 vehicle.setAssignedDriver(null);
             }
+        }
+    }
+
+    private void normalizeVehicleIdentifiers(Vehicle vehicle) {
+        if (vehicle.getRegistrationNumber() == null || vehicle.getRegistrationNumber().isBlank()) {
+            throw new IllegalArgumentException("Registration number is required");
+        }
+        vehicle.setRegistrationNumber(vehicle.getRegistrationNumber().trim());
+        vehicle.setVin(normalizeOptionalIdentifier(vehicle.getVin()));
+        vehicle.setFleetNumber(normalizeOptionalIdentifier(vehicle.getFleetNumber()));
+    }
+
+    private String normalizeOptionalIdentifier(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private void validateUniqueIdentifiers(Vehicle vehicle, Long excludedVehicleId) {
+        vehicleRepository.findByRegistrationNumberIgnoreCase(vehicle.getRegistrationNumber())
+                .filter(existing -> !java.util.Objects.equals(existing.getId(), excludedVehicleId))
+                .ifPresent(existing -> {
+                    throw new IllegalArgumentException(
+                            "Vehicle with registration " + vehicle.getRegistrationNumber() + " already exists");
+                });
+
+        if (vehicle.getVin() != null) {
+            vehicleRepository.findByVinIgnoreCase(vehicle.getVin())
+                    .filter(existing -> !java.util.Objects.equals(existing.getId(), excludedVehicleId))
+                    .ifPresent(existing -> {
+                        throw new IllegalArgumentException("Vehicle with VIN " + vehicle.getVin() + " already exists");
+                    });
+        }
+
+        if (vehicle.getFleetNumber() != null) {
+            vehicleRepository.findByFleetNumberIgnoreCase(vehicle.getFleetNumber())
+                    .filter(existing -> !java.util.Objects.equals(existing.getId(), excludedVehicleId))
+                    .ifPresent(existing -> {
+                        throw new IllegalArgumentException(
+                                "Vehicle with fleet number " + vehicle.getFleetNumber() + " already exists");
+                    });
+        }
+    }
+
+    private void initializeVehicle(Vehicle vehicle) {
+        if (vehicle.getStatus() == null || vehicle.getStatus().isBlank()) {
+            vehicle.setStatus(STATUS_ACTIVE);
+        }
+        if (vehicle.getVehicleType() == null || vehicle.getVehicleType().isBlank()) {
+            vehicle.setVehicleType("TRUCK");
+        }
+        if (vehicle.getFuelType() == null || vehicle.getFuelType().isBlank()) {
+            vehicle.setFuelType("DIESEL");
+        }
+        if (vehicle.getIsActive() == null) {
+            vehicle.setIsActive(true);
+        }
+        if (vehicle.getVersion() == null) {
+            vehicle.setVersion(0);
+        }
+        if (vehicle.getIncidentsLogged() == null) {
+            vehicle.setIncidentsLogged(0);
         }
     }
 }

@@ -16,6 +16,7 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
 
     // Basic finders
     Optional<Driver> findByLicenseNumber(String licenseNumber);
+    Optional<Driver> findByLicenseNumberIgnoreCase(String licenseNumber);
     Optional<Driver> findByEmail(String email);
     Optional<Driver> findByPhoneNumber(String phoneNumber);
     Optional<Driver> findByFirstNameIgnoreCaseAndLastNameIgnoreCase(String firstName, String lastName);

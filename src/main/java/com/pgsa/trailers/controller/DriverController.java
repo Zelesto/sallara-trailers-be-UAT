@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -27,6 +28,7 @@ public class DriverController {
     // ====== GET Endpoints ======
     
     @GetMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<DriverDTO>> getAllDrivers() {
         log.info("GET /api/drivers");
         try {
@@ -40,6 +42,7 @@ public class DriverController {
 
     // ✅ FIXED: Use String constant instead of enum
     @GetMapping("/active")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<DriverDTO>> getActiveDrivers() {
         log.info("GET /api/drivers/active");
         try {
@@ -52,6 +55,7 @@ public class DriverController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<DriverDTO> getDriverById(@PathVariable Long id) {
         log.info("GET /api/drivers/{}", id);
         try {
@@ -68,6 +72,7 @@ public class DriverController {
 
     // ✅ FIXED: Already using String - no changes needed
     @GetMapping("/status/{status}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<DriverDTO>> getDriversByStatus(@PathVariable String status) {
         log.info("GET /api/drivers/status/{}", status);
         List<DriverDTO> drivers = driverService.getDriversByStatus(status);
@@ -77,20 +82,16 @@ public class DriverController {
     // ====== POST Endpoints ======
     
     @PostMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> createDriver(@RequestBody DriverRequest request) {
-        log.info("POST /api/drivers - Creating driver: {} {}", 
-            request.getFirstName(), request.getLastName());
-        log.info("📥 Received request - firstName: {}, lastName: {}, licenseNumber: {}, status: {}", 
-            request.getFirstName(), request.getLastName(), 
-            request.getLicenseNumber(), request.getStatus());
+        log.info("POST /api/drivers - Creating driver");
         
         try {
             DriverDTO created = driverService.createDriver(request);
-            log.info("✅ Driver created successfully - ID: {}, name: {}", 
-                created.getId(), created.getFirstName() + " " + created.getLastName());
+            log.info("Driver created successfully - ID: {}", created.getId());
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
         } catch (RuntimeException e) {
-            log.error("Error creating driver: {}", e.getMessage());
+            log.error("Error creating driver: {}", e.getClass().getSimpleName());
             return ResponseEntity.badRequest().body(e.getMessage());
         } catch (Exception e) {
             log.error("Error creating driver: {}", e.getMessage(), e);
@@ -101,16 +102,13 @@ public class DriverController {
     // ====== PUT Endpoints ======
     
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> updateDriver(@PathVariable Long id, @RequestBody DriverRequest request) {
         log.info("PUT /api/drivers/{} - Updating driver", id);
-        log.info("📥 Received request - firstName: {}, lastName: {}, licenseNumber: {}, status: {}", 
-            request.getFirstName(), request.getLastName(), 
-            request.getLicenseNumber(), request.getStatus());
         
         try {
             DriverDTO updated = driverService.updateDriver(id, request);
-            log.info("✅ Driver updated successfully - ID: {}, name: {}", 
-                updated.getId(), updated.getFirstName() + " " + updated.getLastName());
+            log.info("Driver updated successfully - ID: {}", updated.getId());
             return ResponseEntity.ok(updated);
         } catch (RuntimeException e) {
             log.error("Error updating driver {}: {}", id, e.getMessage());
@@ -122,6 +120,7 @@ public class DriverController {
     }
 
     @PutMapping("/{id}/assign-vehicle/{vehicleId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> assignVehicle(@PathVariable Long id, @PathVariable Long vehicleId) {
         log.info("PUT /api/drivers/{}/assign-vehicle/{}", id, vehicleId);
         try {
@@ -137,6 +136,7 @@ public class DriverController {
     }
 
     @PutMapping("/{id}/unassign-vehicle")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> unassignVehicle(@PathVariable Long id) {
         log.info("PUT /api/drivers/{}/unassign-vehicle", id);
         try {
@@ -153,6 +153,7 @@ public class DriverController {
 
     // ✅ FIXED: Use String directly instead of enum
     @PutMapping("/{id}/status/{status}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> updateStatus(@PathVariable Long id, @PathVariable String status) {
         log.info("PUT /api/drivers/{}/status/{}", id, status);
         try {
@@ -174,6 +175,7 @@ public class DriverController {
     // ====== DELETE Endpoints ======
     
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> deleteDriver(@PathVariable Long id) {
         log.info("DELETE /api/drivers/{} - Deleting driver", id);
         try {
@@ -189,6 +191,7 @@ public class DriverController {
     }
 
     @DeleteMapping("/{id}/soft")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> softDeleteDriver(@PathVariable Long id) {
         log.info("DELETE /api/drivers/{}/soft - Soft deleting driver", id);
         try {
@@ -204,6 +207,7 @@ public class DriverController {
     }
 
     @PutMapping("/{id}/restore")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> restoreDriver(@PathVariable Long id) {
         log.info("PUT /api/drivers/{}/restore - Restoring driver", id);
         try {

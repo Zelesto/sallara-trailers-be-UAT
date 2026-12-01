@@ -52,6 +52,7 @@ public class VehicleController {
     // ====== GET Endpoints ======
     
     @GetMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<Vehicle>> getAllVehicles() {
         log.info("GET /api/vehicles");
         try {
@@ -64,6 +65,7 @@ public class VehicleController {
     }
 
     @GetMapping("/active")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<Vehicle>> getActiveVehicles() {
         log.info("GET /api/vehicles/active");
         try {
@@ -76,6 +78,7 @@ public class VehicleController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<Vehicle> getVehicleById(@PathVariable Long id) {
         log.info("GET /api/vehicles/{}", id);
         try {
@@ -195,6 +198,7 @@ public class VehicleController {
     }
     
     @GetMapping("/{id}/certificates")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<?> getCertificates(@PathVariable Long id) {
         log.info("GET /api/vehicles/{}/certificates", id);
         try {
@@ -207,6 +211,7 @@ public class VehicleController {
     }
 
     @GetMapping("/{id}/maintenance")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<?> getMaintenanceSchedule(@PathVariable Long id) {
         log.info("GET /api/vehicles/{}/maintenance", id);
         try {
@@ -287,6 +292,7 @@ public class VehicleController {
     }
 
     @GetMapping("/registration/{registrationNumber}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<Vehicle> getVehicleByRegistration(@PathVariable String registrationNumber) {
         log.info("GET /api/vehicles/registration/{}", registrationNumber);
         try {
@@ -305,6 +311,7 @@ public class VehicleController {
     // STATUS ENDPOINTS - FIXED to use String
     // ============================================================
     @GetMapping("/status/{status}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<Vehicle>> getVehiclesByStatus(@PathVariable String status) {
         log.info("GET /api/vehicles/status/{}", status);
         try {
@@ -324,6 +331,7 @@ public class VehicleController {
     }
 
     @GetMapping("/available")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<Vehicle>> getAvailableVehicles() {
         log.info("GET /api/vehicles/available");
         try {
@@ -336,6 +344,7 @@ public class VehicleController {
     }
 
     @GetMapping("/search")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<Vehicle>> searchVehicles(@RequestParam String term) {
         log.info("GET /api/vehicles/search?term={}", term);
         try {
@@ -348,6 +357,7 @@ public class VehicleController {
     }
 
     @GetMapping("/driver/{driverId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER', 'FINANCE', 'INVENTORY')")
     public ResponseEntity<List<Vehicle>> getVehiclesByDriver(@PathVariable Long driverId) {
         log.info("GET /api/vehicles/driver/{}", driverId);
         try {
@@ -362,6 +372,7 @@ public class VehicleController {
     // ====== POST Endpoints ======
     
     @PostMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> createVehicle(@RequestBody VehicleDTO vehicleDTO) {
         log.info("POST /api/vehicles - Creating vehicle: {}", vehicleDTO.getRegistrationNumber());
         try {
@@ -383,6 +394,7 @@ public class VehicleController {
     // ====== PUT Endpoints ======
     
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> updateVehicle(@PathVariable Long id, @RequestBody VehicleDTO vehicleDTO) {
         log.info("PUT /api/vehicles/{} - Updating vehicle", id);
         try {
@@ -398,6 +410,7 @@ public class VehicleController {
     }
 
     @PutMapping("/{id}/assign-driver/{driverId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> assignDriver(@PathVariable Long id, @PathVariable Long driverId) {
         log.info("PUT /api/vehicles/{}/assign-driver/{}", id, driverId);
         try {
@@ -413,6 +426,7 @@ public class VehicleController {
     }
 
     @PutMapping("/{id}/unassign-driver")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> unassignDriver(@PathVariable Long id) {
         log.info("PUT /api/vehicles/{}/unassign-driver", id);
         try {
@@ -428,6 +442,7 @@ public class VehicleController {
     }
 
     @PutMapping("/{id}/odometer")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> updateOdometer(@PathVariable Long id, @RequestParam BigDecimal odometer) {
         log.info("PUT /api/vehicles/{}/odometer?odometer={}", id, odometer);
         try {
@@ -445,6 +460,7 @@ public class VehicleController {
     // ====== DELETE Endpoints ======
     
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> deleteVehicle(@PathVariable Long id) {
         log.info("DELETE /api/vehicles/{} - Deleting vehicle", id);
         try {
@@ -460,6 +476,7 @@ public class VehicleController {
     }
 
     @DeleteMapping("/{id}/soft")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> softDeleteVehicle(@PathVariable Long id) {
         log.info("DELETE /api/vehicles/{}/soft - Soft deleting vehicle", id);
         try {
@@ -475,6 +492,7 @@ public class VehicleController {
     }
 
     @PutMapping("/{id}/restore")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'DISPATCHER', 'MANAGER')")
     public ResponseEntity<?> restoreVehicle(@PathVariable Long id) {
         log.info("PUT /api/vehicles/{}/restore - Restoring vehicle", id);
         try {

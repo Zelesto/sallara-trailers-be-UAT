@@ -5,8 +5,10 @@ import com.pgsa.trailers.dto.DriverRequest;
 import com.pgsa.trailers.dto.UserRequest;
 import com.pgsa.trailers.entity.assets.Driver;
 import com.pgsa.trailers.entity.security.AppUser;
+import com.pgsa.trailers.entity.security.Role;
 import com.pgsa.trailers.repository.DriverRepository;
 import com.pgsa.trailers.repository.AppUserRepository;
+import com.pgsa.trailers.repository.RoleRepository;
 import com.pgsa.trailers.service.security.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,7 +19,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import java.util.HashSet; 
+import java.util.Locale;
 import java.util.Set;
 
 @Slf4j
@@ -38,19 +40,21 @@ public class DriverService {
 
     private final DriverRepository driverRepository;
     private final AppUserRepository appUserRepository;
+    private final RoleRepository roleRepository;
     private final UserService userService;
 
     // ====== CREATE ======
     
     @Transactional
     public DriverDTO createDriver(DriverRequest request) {
-        log.info("Creating driver: {} {}", request.getFirstName(), request.getLastName());
+        log.info("Creating driver record");
         
         // Validate required fields
         validateDriverRequest(request);
         
         // Check for duplicate license number
-        if (driverRepository.findByLicenseNumber(request.getLicenseNumber()).isPresent()) {
+        String licenseNumber = request.getLicenseNumber().trim();
+        if (driverRepository.findByLicenseNumberIgnoreCase(licenseNumber).isPresent()) {
             throw new RuntimeException("Driver with license number " + request.getLicenseNumber() + " already exists");
         }
         
@@ -59,6 +63,11 @@ public class DriverService {
         if (request.getAppUserId() != null) {
             appUser = appUserRepository.findById(request.getAppUserId())
                     .orElseThrow(() -> new RuntimeException("AppUser not found with ID: " + request.getAppUserId()));
+            ensureDriverRole(appUser);
+            ensureAppUserNotAlreadyLinked(appUser.getId(), null);
+            if (!appUser.getEmail().equalsIgnoreCase(normalizeEmail(request.getEmail()))) {
+                throw new IllegalArgumentException("The selected app account email must match the driver's email");
+            }
         } else {
             // Create new AppUser if not provided
             appUser = createAppUser(request);
@@ -66,15 +75,18 @@ public class DriverService {
         
         Driver driver = new Driver();
         mapRequestToEntity(request, driver);
+        driver.setLicenseNumber(licenseNumber);
+        driver.setEmail(normalizeEmail(request.getEmail()));
         driver.setAppUser(appUser);
         
         // Set defaults
         if (driver.getStatus() == null) {
             driver.setStatus(STATUS_ACTIVE);
         }
+        synchronizeAccountAccess(driver);
         
         Driver saved = driverRepository.save(driver);
-        log.info("✅ Successfully created driver with ID: {}", saved.getId());
+        log.info("Successfully created driver with ID: {}", saved.getId());
         return convertToDTO(saved);
     }
 
@@ -109,9 +121,8 @@ public class DriverService {
         Driver driver = driverRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Driver not found with ID: " + id));
         
-        log.info("Current driver - ID: {}, Name: {}, License: {}, AppUser ID: {}", 
-            driver.getId(), driver.getFullName(), driver.getLicenseNumber(), 
-            driver.getAppUser() != null ? driver.getAppUser().getId() : "null");
+        log.info("Updating driver record ID: {}", driver.getId());
+        String previousStatus = driver.getStatus();
         
         // Update basic fields
         if (request.getFirstName() != null) {
@@ -121,17 +132,19 @@ public class DriverService {
             driver.setLastName(request.getLastName().trim());
         }
         if (request.getEmail() != null) {
-            driver.setEmail(request.getEmail().trim());
+            driver.setEmail(normalizeEmail(request.getEmail()));
         }
         if (request.getPhoneNumber() != null) {
             driver.setPhoneNumber(request.getPhoneNumber().trim());
         }
         if (request.getLicenseNumber() != null) {
-            if (!driver.getLicenseNumber().equals(request.getLicenseNumber())) {
-                if (driverRepository.findByLicenseNumber(request.getLicenseNumber()).isPresent()) {
+            String licenseNumber = request.getLicenseNumber().trim();
+            if (!driver.getLicenseNumber().equalsIgnoreCase(licenseNumber)) {
+                if (driverRepository.findByLicenseNumberIgnoreCase(licenseNumber)
+                        .filter(existing -> !existing.getId().equals(driver.getId())).isPresent()) {
                     throw new RuntimeException("License number " + request.getLicenseNumber() + " already exists");
                 }
-                driver.setLicenseNumber(request.getLicenseNumber().trim());
+                driver.setLicenseNumber(licenseNumber);
             }
         }
         if (request.getLicenseType() != null) {
@@ -164,30 +177,34 @@ public class DriverService {
         if (request.getNotes() != null) {
             driver.setNotes(request.getNotes().trim());
         }
+        mapAdditionalFields(request, driver);
         
         // Handle AppUser update
         if (request.getAppUserId() != null) {
             AppUser appUser = appUserRepository.findById(request.getAppUserId())
                     .orElseThrow(() -> new RuntimeException("AppUser not found with ID: " + request.getAppUserId()));
-            driver.setAppUser(appUser);
-            log.info("Updated AppUser to ID: {}", appUser.getId());
-        } else {
-            if (request.getEmail() != null && driver.getAppUser() != null) {
-                AppUser appUser = driver.getAppUser();
-                if (!appUser.getEmail().equals(request.getEmail())) {
-                    appUser.setEmail(request.getEmail());
-                    appUserRepository.save(appUser);
-                    log.info("Updated AppUser email to: {}", request.getEmail());
-                }
+            if (driver.getAppUser() != null && !driver.getAppUser().getId().equals(appUser.getId())) {
+                throw new IllegalArgumentException("A driver's linked app account cannot be changed");
             }
+            ensureDriverRole(appUser);
+            ensureAppUserNotAlreadyLinked(appUser.getId(), driver.getId());
+            driver.setAppUser(appUser);
+            log.info("Updated linked app account for driver {}", driver.getId());
+        }
+        if (request.getEmail() != null && driver.getAppUser() != null) {
+            updateLinkedAccountEmail(driver.getAppUser(), driver.getEmail());
+        } else {
             log.info("Keeping existing AppUser ID: {}", 
                 driver.getAppUser() != null ? driver.getAppUser().getId() : "null");
         }
         
+        if (request.getStatus() != null && !request.getStatus().equalsIgnoreCase(previousStatus)) {
+            synchronizeAccountAccess(driver);
+        }
         driver.setUpdatedAt(LocalDateTime.now());
         
         Driver saved = driverRepository.save(driver);
-        log.info("✅ Successfully updated driver ID: {}, Name: {}", saved.getId(), saved.getFullName());
+        log.info("Successfully updated driver ID: {}", saved.getId());
         return convertToDTO(saved);
     }
 
@@ -198,6 +215,10 @@ public class DriverService {
         log.info("Deleting driver ID: {}", id);
         Driver driver = driverRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Driver not found with ID: " + id));
+        if (driver.getAppUser() != null) {
+            driver.getAppUser().setEnabled(false);
+            appUserRepository.save(driver.getAppUser());
+        }
         driverRepository.delete(driver);
         log.info("✅ Successfully deleted driver ID: {}", id);
     }
@@ -209,6 +230,7 @@ public class DriverService {
                 .orElseThrow(() -> new RuntimeException("Driver not found with ID: " + id));
         driver.setIsActive(false);
         driver.setStatus(STATUS_INACTIVE);
+        synchronizeAccountAccess(driver);
         driver.setUpdatedAt(LocalDateTime.now());
         driverRepository.save(driver);
         log.info("✅ Successfully soft deleted driver ID: {}", id);
@@ -221,6 +243,7 @@ public class DriverService {
                 .orElseThrow(() -> new RuntimeException("Driver not found with ID: " + id));
         driver.setIsActive(true);
         driver.setStatus(STATUS_ACTIVE);
+        synchronizeAccountAccess(driver);
         driver.setUpdatedAt(LocalDateTime.now());
         driverRepository.save(driver);
         log.info("✅ Successfully restored driver ID: {}", id);
@@ -258,6 +281,7 @@ public class DriverService {
         
         String statusUpper = status.toUpperCase();
         driver.setStatus(statusUpper);
+        synchronizeAccountAccess(driver);
         driver.setUpdatedAt(LocalDateTime.now());
         driverRepository.save(driver);
         log.info("✅ Driver {} status updated to {}", driverId, statusUpper);
@@ -275,6 +299,7 @@ public class DriverService {
         if (request.getLicenseNumber() == null || request.getLicenseNumber().trim().isEmpty()) {
             throw new RuntimeException("License number is required");
         }
+        normalizeEmail(request.getEmail());
         if (request.getAppUserId() == null && (request.getPassword() == null || request.getPassword().isEmpty())) {
             throw new RuntimeException("Either appUserId or password is required");
         }
@@ -326,20 +351,160 @@ public class DriverService {
         if (request.getNotes() != null) {
             driver.setNotes(request.getNotes().trim());
         }
+        mapAdditionalFields(request, driver);
+    }
+
+    private void mapAdditionalFields(DriverRequest request, Driver driver) {
+        if (request.getCurrentStatus() != null) {
+            driver.setCurrentStatus(request.getCurrentStatus().trim());
+        }
+        if (request.getLastClockIn() != null) {
+            driver.setLastClockIn(request.getLastClockIn());
+        }
+        if (request.getLastClockOut() != null) {
+            driver.setLastClockOut(request.getLastClockOut());
+        }
+        if (request.getLastTripDate() != null) {
+            driver.setLastTripDate(request.getLastTripDate());
+        }
+        if (request.getDateOfBirth() != null) {
+            driver.setDateOfBirth(request.getDateOfBirth());
+        }
+        if (request.getGender() != null) {
+            driver.setGender(request.getGender().trim());
+        }
+        if (request.getCountry() != null) {
+            driver.setCountry(request.getCountry().trim());
+        }
+        if (request.getAddress() != null) {
+            driver.setAddress(request.getAddress().trim());
+        }
+        if (request.getEmergencyContactName() != null) {
+            driver.setEmergencyContactName(request.getEmergencyContactName().trim());
+        }
+        if (request.getEmergencyContactPhone() != null) {
+            driver.setEmergencyContactPhone(request.getEmergencyContactPhone().trim());
+        }
+        if (request.getBankName() != null) {
+            driver.setBankName(request.getBankName().trim());
+        }
+        if (request.getBankAccountNumber() != null) {
+            driver.setBankAccountNumber(request.getBankAccountNumber().trim());
+        }
+        if (request.getBankBranchCode() != null) {
+            driver.setBankBranchCode(request.getBankBranchCode().trim());
+        }
+        if (request.getTaxNumber() != null) {
+            driver.setTaxNumber(request.getTaxNumber().trim());
+        }
+        if (request.getLastMedicalExamDate() != null) {
+            driver.setLastMedicalExamDate(request.getLastMedicalExamDate());
+        }
+        if (request.getNextMedicalExamDate() != null) {
+            driver.setNextMedicalExamDate(request.getNextMedicalExamDate());
+        }
+        if (request.getDriverLicenseClass() != null) {
+            driver.setDriverLicenseClass(request.getDriverLicenseClass().trim());
+        }
+        if (request.getLicenseIssueDate() != null) {
+            driver.setLicenseIssueDate(request.getLicenseIssueDate());
+        }
+        if (request.getLicenseRestrictions() != null) {
+            driver.setLicenseRestrictions(request.getLicenseRestrictions().trim());
+        }
+        if (request.getEndorsements() != null) {
+            driver.setEndorsements(request.getEndorsements().trim());
+        }
+        if (request.getDriverPhotoUrl() != null) {
+            driver.setDriverPhotoUrl(request.getDriverPhotoUrl().trim());
+        }
+        if (request.getEmployeeId() != null) {
+            driver.setEmployeeId(request.getEmployeeId().trim());
+        }
+        if (request.getDepartment() != null) {
+            driver.setDepartment(request.getDepartment().trim());
+        }
+        if (request.getSupervisorId() != null) {
+            driver.setSupervisorId(request.getSupervisorId());
+        }
     }
 
     private AppUser createAppUser(DriverRequest request) {
+        String email = normalizeEmail(request.getEmail());
         UserRequest userRequest = new UserRequest();
-        userRequest.setUsername(request.getEmail() != null ? request.getEmail() : request.getLicenseNumber());
-        userRequest.setEmail(request.getEmail());
+        userRequest.setUsername(email);
+        userRequest.setEmail(email);
         userRequest.setPassword(request.getPassword());
-        userRequest.setEnabled(true);
-        
-        Set<Long> roleIds = new HashSet<>();
-        roleIds.add(2L);
-        userRequest.setRoleIds(roleIds);
+        userRequest.setEnabled(isAccountAccessAllowed(request));
+
+        Role driverRole = roleRepository.findByName("DRIVER")
+                .orElseThrow(() -> new IllegalStateException("DRIVER role is not configured"));
+        userRequest.setRoleIds(Set.of(driverRole.getId()));
         
         return userService.createUserEntity(userRequest);
+    }
+
+    private void ensureDriverRole(AppUser appUser) {
+        if (appUser.getRoles() == null || appUser.getRoles().stream()
+                .noneMatch(role -> "DRIVER".equalsIgnoreCase(role.getName()))) {
+            throw new IllegalArgumentException("The selected app account does not have the DRIVER role");
+        }
+    }
+
+    private void ensureAppUserNotAlreadyLinked(Long appUserId, Long currentDriverId) {
+        driverRepository.findByAppUserId(appUserId).ifPresent(existingDriver -> {
+            if (currentDriverId == null || !existingDriver.getId().equals(currentDriverId)) {
+                throw new IllegalArgumentException("The app account is already linked to another driver");
+            }
+        });
+    }
+
+    private void updateLinkedAccountEmail(AppUser appUser, String email) {
+        appUserRepository.findByEmailIgnoreCase(email).ifPresent(existing -> {
+            if (!existing.getId().equals(appUser.getId())) {
+                throw new IllegalArgumentException("An app account already exists for this email address");
+            }
+        });
+
+        String currentEmail = appUser.getEmail();
+        if (appUser.getUsername() != null && currentEmail != null
+                && appUser.getUsername().equalsIgnoreCase(currentEmail)) {
+            appUserRepository.findByUsernameIgnoreCase(email).ifPresent(existing -> {
+                if (!existing.getId().equals(appUser.getId())) {
+                    throw new IllegalArgumentException("An app account already uses this username");
+                }
+            });
+            appUser.setUsername(email);
+        }
+        appUser.setEmail(email);
+        appUserRepository.save(appUser);
+    }
+
+    private void synchronizeAccountAccess(Driver driver) {
+        AppUser appUser = driver.getAppUser();
+        if (appUser == null) {
+            return;
+        }
+        appUser.setEnabled(Boolean.TRUE.equals(driver.getIsActive())
+                && !STATUS_INACTIVE.equalsIgnoreCase(driver.getStatus())
+                && !STATUS_SUSPENDED.equalsIgnoreCase(driver.getStatus()));
+        appUserRepository.save(appUser);
+    }
+
+    private boolean isAccountAccessAllowed(DriverRequest request) {
+        return !STATUS_INACTIVE.equalsIgnoreCase(request.getStatus())
+                && !STATUS_SUSPENDED.equalsIgnoreCase(request.getStatus());
+    }
+
+    private String normalizeEmail(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Email is required for driver app access");
+        }
+        String normalized = email.trim().toLowerCase(Locale.ROOT);
+        if (!normalized.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new IllegalArgumentException("A valid email address is required for driver app access");
+        }
+        return normalized;
     }
 
     private DriverDTO convertToDTO(Driver driver) {
@@ -368,9 +533,33 @@ public class DriverService {
         dto.setTotalHoursActive(driver.getTotalHoursActive());
         dto.setPerformanceScore(driver.getPerformanceScore());
         dto.setNotes(driver.getNotes());
-        dto.setIsActive(driver.getIsActive());
+        dto.setIsActive(driver.isActive());
         dto.setVersion(driver.getVersion());
         dto.setAppUserId(driver.getAppUser() != null ? driver.getAppUser().getId() : null);
+        dto.setCurrentStatus(driver.getCurrentStatus());
+        dto.setLastClockIn(driver.getLastClockIn());
+        dto.setLastClockOut(driver.getLastClockOut());
+        dto.setLastTripDate(driver.getLastTripDate());
+        dto.setDateOfBirth(driver.getDateOfBirth());
+        dto.setGender(driver.getGender());
+        dto.setCountry(driver.getCountry());
+        dto.setAddress(driver.getAddress());
+        dto.setEmergencyContactName(driver.getEmergencyContactName());
+        dto.setEmergencyContactPhone(driver.getEmergencyContactPhone());
+        dto.setBankName(driver.getBankName());
+        dto.setBankAccountNumber(driver.getBankAccountNumber());
+        dto.setBankBranchCode(driver.getBankBranchCode());
+        dto.setTaxNumber(driver.getTaxNumber());
+        dto.setLastMedicalExamDate(driver.getLastMedicalExamDate());
+        dto.setNextMedicalExamDate(driver.getNextMedicalExamDate());
+        dto.setDriverLicenseClass(driver.getDriverLicenseClass());
+        dto.setLicenseIssueDate(driver.getLicenseIssueDate());
+        dto.setLicenseRestrictions(driver.getLicenseRestrictions());
+        dto.setEndorsements(driver.getEndorsements());
+        dto.setDriverPhotoUrl(driver.getDriverPhotoUrl());
+        dto.setEmployeeId(driver.getEmployeeId());
+        dto.setDepartment(driver.getDepartment());
+        dto.setSupervisorId(driver.getSupervisorId());
         return dto;
     }
 }

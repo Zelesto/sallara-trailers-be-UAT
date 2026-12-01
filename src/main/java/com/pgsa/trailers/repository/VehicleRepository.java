@@ -20,6 +20,7 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
     Optional<Vehicle> findByVin(String vin);
     Optional<Vehicle> findByVinIgnoreCase(String vin);
     Optional<Vehicle> findByFleetNumber(String fleetNumber);
+    Optional<Vehicle> findByFleetNumberIgnoreCase(String fleetNumber);
     
     // ====== Status Finders ======
     List<Vehicle> findByStatus(String status);

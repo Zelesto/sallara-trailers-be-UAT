@@ -64,6 +64,15 @@ public class DriverRequest {
     // ====== NEW FIELDS ======
     @JsonProperty("current_status")
     private String currentStatus;
+
+    @JsonProperty("last_clock_in")
+    private LocalDateTime lastClockIn;
+
+    @JsonProperty("last_clock_out")
+    private LocalDateTime lastClockOut;
+
+    @JsonProperty("last_trip_date")
+    private LocalDate lastTripDate;
     
     @JsonProperty("date_of_birth")
     private LocalDate dateOfBirth;
