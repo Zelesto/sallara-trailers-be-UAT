@@ -35,6 +35,8 @@ public class UserService {
 
         AppUser user = new AppUser();
         user.setUsername(request.getUsername());
+        user.setFirstName(request.getFirstName().trim());
+        user.setLastName(request.getLastName().trim());
         user.setEmail(request.getEmail());
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setEnabled(request.isEnabled());
@@ -63,6 +65,8 @@ public class UserService {
             user.setUsername(request.getUsername());
         }
 
+        user.setFirstName(request.getFirstName().trim());
+        user.setLastName(request.getLastName().trim());
         user.setEnabled(request.isEnabled());
 
         // Password update
@@ -151,6 +155,8 @@ public class UserService {
         AppUserDTO dto = new AppUserDTO();
         dto.setId(user.getId());
         dto.setUsername(user.getUsername());
+        dto.setFirstName(user.getFirstName());
+        dto.setLastName(user.getLastName());
         dto.setEmail(user.getEmail());
         dto.setEnabled(user.isEnabled());
         dto.setCreatedAt(user.getCreatedAt());
@@ -185,6 +191,8 @@ public class UserService {
 
         AppUser user = new AppUser();
         user.setUsername(request.getUsername());
+        user.setFirstName(request.getFirstName().trim());
+        user.setLastName(request.getLastName().trim());
         user.setEmail(request.getEmail());
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setEnabled(request.isEnabled());

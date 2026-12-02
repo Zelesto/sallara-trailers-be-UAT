@@ -154,10 +154,10 @@ public class Vehicle extends BaseEntity {
     private LocalDate insuranceExpiryDate;
 
     @Column(name = "current_fuel_level")
-    private Double currentFuelLevel = 0.0;
+    private Double currentFuelLevel;
     
     @Column(name = "fuel_capacity")
-    private Double fuelCapacity = 400.0;
+    private Double fuelCapacity;
     
     @Column(name = "fuel_tank_count")
     private Integer fuelTankCount = 1;
@@ -293,7 +293,10 @@ public class Vehicle extends BaseEntity {
     public void setLastFuelUpdate(LocalDateTime lastFuelUpdate) { this.lastFuelUpdate = lastFuelUpdate; }
 
     public void resetFuelToFull() {
-        this.currentFuelLevel = this.fuelCapacity != null ? this.fuelCapacity : 400.0;
+        if (this.fuelCapacity == null || this.fuelCapacity <= 0) {
+            throw new IllegalStateException("Fuel capacity must be configured before resetting the fuel level.");
+        }
+        this.currentFuelLevel = this.fuelCapacity;
         this.lastFuelUpdate = LocalDateTime.now();
     }
     

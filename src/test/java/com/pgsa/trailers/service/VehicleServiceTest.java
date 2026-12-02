@@ -55,4 +55,13 @@ class VehicleServiceTest {
         assertThrows(IllegalArgumentException.class, () -> vehicleService.updateVehicle(1L, request));
         verify(vehicleRepository, never()).save(any(Vehicle.class));
     }
+
+    @Test
+    void resetFuelToFullRejectsVehiclesWithoutConfiguredCapacity() {
+        Vehicle vehicle = new Vehicle();
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+
+        assertThrows(IllegalStateException.class, () -> vehicleService.resetFuelToFull(1L, null));
+        verify(vehicleRepository, never()).save(any(Vehicle.class));
+    }
 }

@@ -78,6 +78,9 @@ public class DriverService {
         driver.setLicenseNumber(licenseNumber);
         driver.setEmail(normalizeEmail(request.getEmail()));
         driver.setAppUser(appUser);
+        appUser.setFirstName(driver.getFirstName());
+        appUser.setLastName(driver.getLastName());
+        appUserRepository.save(appUser);
         
         // Set defaults
         if (driver.getStatus() == null) {
@@ -193,9 +196,11 @@ public class DriverService {
         }
         if (request.getEmail() != null && driver.getAppUser() != null) {
             updateLinkedAccountEmail(driver.getAppUser(), driver.getEmail());
-        } else {
-            log.info("Keeping existing AppUser ID: {}", 
-                driver.getAppUser() != null ? driver.getAppUser().getId() : "null");
+        }
+        if (driver.getAppUser() != null) {
+            driver.getAppUser().setFirstName(driver.getFirstName());
+            driver.getAppUser().setLastName(driver.getLastName());
+            appUserRepository.save(driver.getAppUser());
         }
         
         if (request.getStatus() != null && !request.getStatus().equalsIgnoreCase(previousStatus)) {
@@ -433,6 +438,8 @@ public class DriverService {
         String email = normalizeEmail(request.getEmail());
         UserRequest userRequest = new UserRequest();
         userRequest.setUsername(email);
+        userRequest.setFirstName(request.getFirstName());
+        userRequest.setLastName(request.getLastName());
         userRequest.setEmail(email);
         userRequest.setPassword(request.getPassword());
         userRequest.setEnabled(isAccountAccessAllowed(request));

@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -203,10 +202,13 @@ public class VehicleController {
         log.info("GET /api/vehicles/{}/certificates", id);
         try {
             List<Certificate> certificates = vehicleService.getCertificatesByVehicleId(id);
-            return ResponseEntity.ok(certificates != null ? certificates : Collections.emptyList());
+            return ResponseEntity.ok(certificates);
         } catch (Exception e) {
-            log.warn("Certificate endpoint not fully implemented, returning mock data");
-            return ResponseEntity.ok(getMockCertificates(id));
+            log.error("Failed to fetch certificates for vehicle {}", id, e);
+            return ResponseEntity.internalServerError().body(Map.of(
+                "success", false,
+                "error", "Failed to fetch vehicle certificates"
+            ));
         }
     }
 
@@ -216,10 +218,13 @@ public class VehicleController {
         log.info("GET /api/vehicles/{}/maintenance", id);
         try {
             List<MaintenanceRecord> records = vehicleService.getMaintenanceRecordsByVehicleId(id);
-            return ResponseEntity.ok(records != null ? records : Collections.emptyList());
+            return ResponseEntity.ok(records);
         } catch (Exception e) {
-            log.warn("Maintenance endpoint not fully implemented, returning mock data");
-            return ResponseEntity.ok(getMockMaintenanceRecords(id));
+            log.error("Failed to fetch maintenance schedule for vehicle {}", id, e);
+            return ResponseEntity.internalServerError().body(Map.of(
+                "success", false,
+                "error", "Failed to fetch vehicle maintenance schedule"
+            ));
         }
     }
 
@@ -279,16 +284,6 @@ public class VehicleController {
                 "error", "Failed to add certificate: " + e.getMessage()
             ));
         }
-    }
-
-    // ====== MOCK DATA METHODS ======
-    
-    private List<Certificate> getMockCertificates(Long vehicleId) {
-        return Collections.emptyList();
-    }
-
-    private List<MaintenanceRecord> getMockMaintenanceRecords(Long vehicleId) {
-        return Collections.emptyList();
     }
 
     @GetMapping("/registration/{registrationNumber}")

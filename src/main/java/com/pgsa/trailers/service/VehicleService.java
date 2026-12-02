@@ -22,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.List;
 
 @Slf4j
@@ -131,13 +130,7 @@ public class VehicleService {
     
     public List<Certificate> getCertificatesByVehicleId(Long vehicleId) {
         log.debug("Fetching certificates for vehicle: {}", vehicleId);
-        try {
-            List<Certificate> certificates = certificateRepository.findByVehicleId(vehicleId);
-            return certificates != null ? certificates : Collections.emptyList();
-        } catch (Exception e) {
-            log.error("Error fetching certificates: {}", e.getMessage());
-            return Collections.emptyList();
-        }
+        return certificateRepository.findByVehicleId(vehicleId);
     }
 
     @Transactional
@@ -179,13 +172,7 @@ public class VehicleService {
     
     public List<MaintenanceRecord> getMaintenanceRecordsByVehicleId(Long vehicleId) {
         log.debug("Fetching maintenance records for vehicle: {}", vehicleId);
-        try {
-            List<MaintenanceRecord> records = maintenanceRepository.findByVehicleIdOrderByDateDesc(vehicleId);
-            return records != null ? records : Collections.emptyList();
-        } catch (Exception e) {
-            log.error("Error fetching maintenance records: {}", e.getMessage());
-            return Collections.emptyList();
-        }
+        return maintenanceRepository.findByVehicleIdOrderByDateDesc(vehicleId);
     }
 
     @Transactional

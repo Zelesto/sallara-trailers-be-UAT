@@ -1,6 +1,8 @@
 package com.pgsa.trailers.controller;
 
 import com.pgsa.trailers.dto.AppUserDTO;
+import com.pgsa.trailers.entity.finance.AuditLog;
+import com.pgsa.trailers.service.finance.AuditLogService;
 import com.pgsa.trailers.service.security.JwtService;
 import com.pgsa.trailers.service.security.UserService;
 import com.pgsa.trailers.service.security.CustomUserDetailsService;
@@ -41,6 +43,7 @@ public class AuthController {
     private final UserService userService;
     private final PasswordEncoder passwordEncoder;
     private final CustomUserDetailsService userDetailsService;
+    private final AuditLogService auditLogService;
     private final DataSource dataSource; // Added for database info
     
     @Value("${spring.datasource.url:Not configured}")
@@ -148,7 +151,7 @@ public class AuthController {
     // ========== AUTH ENDPOINTS ==========
     
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<?> login(@RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         try {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
@@ -158,6 +161,7 @@ public class AuthController {
             AppUserDTO userDTO = userService.getUserByEmail(userDetails.getUsername());
 
             String token = jwtService.generateToken(userDetails, userDTO.getId(), userDTO.getEmail());
+            recordLogin(userDTO, authentication, httpRequest);
 
             return ResponseEntity.ok(Map.of(
                     "success", true,
@@ -167,6 +171,7 @@ public class AuthController {
 
         } catch (BadCredentialsException ex) {
             log.warn("Invalid login credentials");
+            recordLoginFailure(request, httpRequest);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
                     "success", false,
                     "error", "Invalid email or password"
@@ -177,6 +182,59 @@ public class AuthController {
                     "success", false,
                     "error", "Authentication failed"
             ));
+        }
+    }
+
+    private void recordLogin(AppUserDTO user, Authentication authentication, HttpServletRequest request) {
+        AuditLog auditLog = new AuditLog();
+        auditLog.setUserId(user.getId());
+        auditLog.setUsername(user.getEmail());
+        auditLog.setActorName(fullName(user));
+        auditLog.setUserRole(authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .map(role -> role.replaceFirst("^ROLE_", ""))
+                .reduce((first, second) -> first + "," + second)
+                .orElse(null));
+        auditLog.setActionType("LOGIN");
+        auditLog.setModule("authentication");
+        auditLog.setEntityType("app_user");
+        auditLog.setIpAddress(request.getRemoteAddr());
+        auditLog.setUserAgent(request.getHeader("User-Agent"));
+        auditLog.setHttpMethod(request.getMethod());
+        auditLog.setEndpoint("/api/auth/login");
+        auditLog.setResponseStatus(HttpStatus.OK.value());
+        auditLog.setResponseMessage("Login successful");
+        persistLoginAudit(auditLog);
+    }
+
+    private void recordLoginFailure(LoginRequest loginRequest, HttpServletRequest request) {
+        AuditLog auditLog = new AuditLog();
+        auditLog.setUsername(loginRequest.getEmail());
+        auditLog.setActionType("LOGIN_FAILED");
+        auditLog.setModule("authentication");
+        auditLog.setEntityType("app_user");
+        auditLog.setIpAddress(request.getRemoteAddr());
+        auditLog.setUserAgent(request.getHeader("User-Agent"));
+        auditLog.setHttpMethod(request.getMethod());
+        auditLog.setEndpoint("/api/auth/login");
+        auditLog.setResponseStatus(HttpStatus.UNAUTHORIZED.value());
+        auditLog.setResponseMessage("Invalid credentials");
+        auditLog.setErrorCode(HttpStatus.UNAUTHORIZED.value());
+        auditLog.setErrorMessage("Invalid credentials");
+        persistLoginAudit(auditLog);
+    }
+
+    private String fullName(AppUserDTO user) {
+        String name = ((user.getFirstName() == null ? "" : user.getFirstName().trim()) + " "
+                + (user.getLastName() == null ? "" : user.getLastName().trim())).trim();
+        return name.isEmpty() ? user.getEmail() : name;
+    }
+
+    private void persistLoginAudit(AuditLog auditLog) {
+        try {
+            auditLogService.logAction(auditLog);
+        } catch (RuntimeException auditFailure) {
+            log.error("Failed to persist login audit event", auditFailure);
         }
     }
 

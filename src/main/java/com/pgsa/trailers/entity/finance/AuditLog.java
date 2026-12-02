@@ -26,6 +26,9 @@ public class AuditLog {
     @Column(name = "username", length = 100)
     private String username;
 
+    @Column(name = "actor_name", length = 201)
+    private String actorName;
+
     @Column(name = "user_role", length = 50)
     private String userRole;
 
