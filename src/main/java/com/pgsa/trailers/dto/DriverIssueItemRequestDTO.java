@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class DriverIssueItemRequestDTO {
     private Long itemId;
+    private Long locationId;
     private BigDecimal quantity;
     private String condition;
     private String notes;

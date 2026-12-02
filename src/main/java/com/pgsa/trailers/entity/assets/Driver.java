@@ -78,6 +78,9 @@ public class Driver extends BaseEntity {
     @Column(name = "phone_number", length = 20)
     private String phoneNumber;
 
+    @Column(name = "national_id_number", length = 50, unique = true)
+    private String nationalIdNumber;
+
     @Column(name = "email", length = 100)
     private String email;
 

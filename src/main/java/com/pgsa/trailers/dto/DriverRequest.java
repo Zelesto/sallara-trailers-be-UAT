@@ -1,6 +1,7 @@
 package com.pgsa.trailers.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
@@ -30,6 +31,10 @@ public class DriverRequest {
     
     @JsonProperty("phone_number")
     private String phoneNumber;
+
+    @JsonProperty("national_id_number")
+    @JsonAlias("nationalIdNumber")
+    private String nationalIdNumber;
     
     @JsonProperty("email")
     private String email;

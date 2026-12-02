@@ -2,6 +2,8 @@
 package com.pgsa.trailers.repository;
 
 import com.pgsa.trailers.entity.inventory.InventoryItem;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +19,10 @@ import java.util.Optional;
 public interface InventoryItemRepository extends JpaRepository<InventoryItem, Long> {
 
     Optional<InventoryItem> findBySku(String sku);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM InventoryItem i WHERE i.id = :itemId")
+    Optional<InventoryItem> findByIdForUpdate(@Param("itemId") Long itemId);
     boolean existsBySku(String sku);
     Long countBySkuStartingWith(String prefix);
 

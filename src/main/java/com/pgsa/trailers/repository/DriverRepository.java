@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 @Repository
 public interface DriverRepository extends JpaRepository<Driver, Long> {
@@ -19,6 +20,11 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
     Optional<Driver> findByLicenseNumberIgnoreCase(String licenseNumber);
     Optional<Driver> findByEmail(String email);
     Optional<Driver> findByPhoneNumber(String phoneNumber);
+    Optional<Driver> findByNationalIdNumberIgnoreCase(String nationalIdNumber);
+
+    @Query(value = "SELECT * FROM driver WHERE regexp_replace(COALESCE(phone_number, ''), '[^0-9]', '', 'g') IN (:phoneNumbers)",
+            nativeQuery = true)
+    List<Driver> findByPhoneNumberDigitsIn(@Param("phoneNumbers") Collection<String> phoneNumbers);
     Optional<Driver> findByFirstNameIgnoreCaseAndLastNameIgnoreCase(String firstName, String lastName);
     
     // Status finders

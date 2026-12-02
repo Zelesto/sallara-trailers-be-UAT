@@ -1,99 +1,113 @@
-// src/main/java/com/pgsa/trailers/controller/LeaveController.java
 package com.pgsa.trailers.controller;
 
+import com.pgsa.trailers.dto.LeaveApprovalDTO;
 import com.pgsa.trailers.dto.LeaveRequestDTO;
+import com.pgsa.trailers.entity.assets.Driver;
 import com.pgsa.trailers.entity.attendance.LeaveBalance;
 import com.pgsa.trailers.entity.attendance.LeaveRequest;
+import com.pgsa.trailers.repository.LeaveRequestRepository;
+import com.pgsa.trailers.service.DriverMobileActionService;
 import com.pgsa.trailers.service.LeaveService;
+import com.pgsa.trailers.service.util.SecurityUtil;
+import com.pgsa.trailers.repository.DriverRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/leave")
 @RequiredArgsConstructor
 public class LeaveController {
 
-    private static final Logger log = LoggerFactory.getLogger(LeaveController.class);
-    
     private final LeaveService leaveService;
+    private final DriverRepository driverRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
+    private final DriverMobileActionService actionService;
+    private final SecurityUtil securityUtil;
 
     @PostMapping("/request")
-    public ResponseEntity<?> requestLeave(@RequestBody LeaveRequestDTO request) {
-        log.info("POST /api/leave/request - Driver: {}", request.getDriverId());
+    @PreAuthorize("hasAnyRole('DRIVER', 'SUPER_ADMIN', 'MANAGER')")
+    public ResponseEntity<?> requestLeave(
+            @RequestHeader(name = "X-Client-Action-Id", required = false) String clientActionId,
+            @RequestBody LeaveRequestDTO request) {
+        ensureCanAccessDriver(request.getDriverId());
         try {
-            LeaveRequest leaveRequest = leaveService.requestLeave(request);
+            LeaveRequest leaveRequest;
+            if (clientActionId == null) {
+                leaveRequest = leaveService.requestLeave(request);
+            } else {
+                Driver driver = driverRepository.findById(request.getDriverId())
+                        .orElseThrow(() -> new IllegalArgumentException("Driver not found"));
+                Long leaveRequestId = actionService.execute(driver, clientActionId, "LEAVE_REQUEST",
+                        Long.class, () -> leaveService.requestLeave(request).getId());
+                leaveRequest = leaveRequestRepository.findById(leaveRequestId)
+                        .orElseThrow(() -> new IllegalStateException("Leave request was not persisted"));
+            }
             return ResponseEntity.ok(leaveRequest);
         } catch (RuntimeException e) {
-            log.error("Error requesting leave: {}", e.getMessage());
             return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            log.error("Error requesting leave: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body("Failed to request leave");
         }
     }
 
+    @GetMapping("/pending")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER')")
+    public List<LeaveApprovalDTO> getPendingApprovals() {
+        return leaveService.getPendingLeaveApprovals();
+    }
+
     @PutMapping("/{id}/approve")
-    public ResponseEntity<?> approveLeave(
-            @PathVariable Long id,
-            @RequestParam Long approverId) {
-        log.info("PUT /api/leave/{}/approve", id);
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER')")
+    public ResponseEntity<?> approveLeave(@PathVariable Long id) {
         try {
-            LeaveRequest leaveRequest = leaveService.approveLeave(id, approverId);
+            LeaveApprovalDTO leaveRequest =
+                    leaveService.approveLeaveForApprover(id, securityUtil.getCurrentUserId());
             return ResponseEntity.ok(leaveRequest);
         } catch (RuntimeException e) {
-            log.error("Error approving leave: {}", e.getMessage());
             return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            log.error("Error approving leave: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body("Failed to approve leave");
         }
     }
 
     @PutMapping("/{id}/reject")
-    public ResponseEntity<?> rejectLeave(
-            @PathVariable Long id,
-            @RequestParam String reason) {
-        log.info("PUT /api/leave/{}/reject", id);
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER')")
+    public ResponseEntity<?> rejectLeave(@PathVariable Long id, @RequestParam String reason) {
         try {
-            LeaveRequest leaveRequest = leaveService.rejectLeave(id, reason);
+            LeaveApprovalDTO leaveRequest = leaveService.rejectLeaveForApprover(id, reason);
             return ResponseEntity.ok(leaveRequest);
         } catch (RuntimeException e) {
-            log.error("Error rejecting leave: {}", e.getMessage());
             return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            log.error("Error rejecting leave: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body("Failed to reject leave");
         }
     }
 
     @GetMapping("/driver/{driverId}")
+    @PreAuthorize("hasAnyRole('DRIVER', 'SUPER_ADMIN', 'MANAGER')")
     public ResponseEntity<List<LeaveRequest>> getLeaveRequests(@PathVariable Long driverId) {
-        log.info("GET /api/leave/driver/{}", driverId);
-        try {
-            List<LeaveRequest> requests = leaveService.getLeaveRequestsByDriver(driverId);
-            return ResponseEntity.ok(requests);
-        } catch (Exception e) {
-            log.error("Error fetching leave requests: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().build();
-        }
+        ensureCanAccessDriver(driverId);
+        return ResponseEntity.ok(leaveService.getLeaveRequestsByDriver(driverId));
     }
 
     @GetMapping("/driver/{driverId}/balances")
+    @PreAuthorize("hasAnyRole('DRIVER', 'SUPER_ADMIN', 'MANAGER')")
     public ResponseEntity<List<LeaveBalance>> getLeaveBalances(@PathVariable Long driverId) {
-        log.info("GET /api/leave/driver/{}/balances", driverId);
-        try {
-            List<LeaveBalance> balances = leaveService.getLeaveBalances(driverId);
-            return ResponseEntity.ok(balances);
-        } catch (Exception e) {
-            log.error("Error fetching leave balances: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().build();
+        ensureCanAccessDriver(driverId);
+        return ResponseEntity.ok(leaveService.getLeaveBalances(driverId));
+    }
+
+    private void ensureCanAccessDriver(Long driverId) {
+        if (securityUtil.hasRole("SUPER_ADMIN") || securityUtil.hasRole("MANAGER")) {
+            return;
+        }
+        if (!securityUtil.hasRole("DRIVER") || driverId == null) {
+            throw new AccessDeniedException("Not authorized to access this driver's leave data");
+        }
+        Long currentDriverId = driverRepository.findByAppUserId(securityUtil.getCurrentUserId())
+                .map(Driver::getId)
+                .orElseThrow(() -> new AccessDeniedException("Driver account is not linked to a driver record"));
+        if (!currentDriverId.equals(driverId)) {
+            throw new AccessDeniedException("Drivers can only access their own leave data");
         }
     }
 }

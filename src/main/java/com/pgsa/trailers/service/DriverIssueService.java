@@ -33,6 +33,7 @@ public class DriverIssueService {
     private final DriverIssueItemRepository driverIssueItemRepository;
     private final InventoryItemRepository inventoryItemRepository;
     private final StockMovementRepository stockMovementRepository;
+    private final InventoryLocationStockService inventoryLocationStockService;
 
     // ==================== Core Business Methods ====================
 
@@ -253,11 +254,22 @@ public class DriverIssueService {
 
         for (DriverIssueItemRequestDTO itemReq : request.getItems()) {
             InventoryItem item = findInventoryItemOrThrow(itemReq.getItemId());
+            if (itemReq.getQuantity() == null || itemReq.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new InvalidOperationException("Issue quantity must be greater than 0");
+            }
 
-            if (item.getQuantity() < itemReq.getQuantity().intValue()) {
+            Long locationId = itemReq.getLocationId() != null ? itemReq.getLocationId() : item.getLocationId();
+            if (locationId != null) {
+                inventoryLocationStockService.validateLocation(locationId);
+            }
+            int available = locationId == null
+                    ? (item.getQuantity() == null ? 0 : item.getQuantity())
+                    : Math.min(item.getQuantity() == null ? 0 : item.getQuantity(),
+                            inventoryLocationStockService.getBalance(item.getId(), locationId));
+            if (available < itemReq.getQuantity().intValue()) {
                 throw new InsufficientStockException(
                     String.format("Insufficient stock for item: %s. Available: %d, Requested: %d",
-                        item.getName(), item.getQuantity(), itemReq.getQuantity().intValue())
+                        item.getName(), available, itemReq.getQuantity().intValue())
                 );
             }
 
@@ -294,10 +306,19 @@ public class DriverIssueService {
         }
 
         InventoryItem newItem = findInventoryItemOrThrow(swapRequest.getNewItemId());
-        if (newItem.getQuantity() < swapRequest.getNewQuantity()) {
+        Long locationId = swapRequest.getLocationId() != null
+                ? swapRequest.getLocationId() : newItem.getLocationId();
+        if (locationId != null) {
+            inventoryLocationStockService.validateLocation(locationId);
+        }
+        int available = locationId == null
+                ? (newItem.getQuantity() == null ? 0 : newItem.getQuantity())
+                : Math.min(newItem.getQuantity() == null ? 0 : newItem.getQuantity(),
+                        inventoryLocationStockService.getBalance(newItem.getId(), locationId));
+        if (available < swapRequest.getNewQuantity()) {
             throw new InsufficientStockException(
                 String.format("Insufficient stock for new item: %s. Available: %d, Requested: %d",
-                    newItem.getName(), newItem.getQuantity(), swapRequest.getNewQuantity())
+                    newItem.getName(), available, swapRequest.getNewQuantity())
             );
         }
 
@@ -324,9 +345,12 @@ public class DriverIssueService {
     }
 
     private DriverIssueItem processIssueItem(DriverIssue issue, DriverIssueItemRequestDTO itemReq, Long userId) {
+        InventoryItem item = findInventoryItemOrThrow(itemReq.getItemId());
+        Long locationId = itemReq.getLocationId() != null ? itemReq.getLocationId() : item.getLocationId();
         DriverIssueItem issueItem = DriverIssueItem.builder()
                 .issue(issue)
                 .itemId(itemReq.getItemId())
+                .locationId(locationId)
                 .quantityIssued(itemReq.getQuantity())
                 .quantityReturned(BigDecimal.ZERO)
                 .conditionIssued(itemReq.getCondition())
@@ -336,8 +360,8 @@ public class DriverIssueService {
 
         driverIssueItemRepository.save(issueItem);
 
-        InventoryItem item = findInventoryItemOrThrow(itemReq.getItemId());
-        item.setQuantity(item.getQuantity() - itemReq.getQuantity().intValue());
+        inventoryLocationStockService.adjust(item.getId(), locationId, -itemReq.getQuantity().intValue());
+        item.setQuantity((item.getQuantity() == null ? 0 : item.getQuantity()) - itemReq.getQuantity().intValue());
         inventoryItemRepository.save(item);
 
         StockMovement movement = StockMovement.builder()
@@ -349,6 +373,7 @@ public class DriverIssueService {
                 .referenceNumber(issue.getIssueNumber())
                 .performedBy(String.valueOf(userId))
                 .tripId(null)
+                .locationId(locationId)
                 .referenceType("DRIVER_ISSUE")
                 .requiresApproval(false)
                 .approvalStatus("APPROVED")
@@ -381,7 +406,9 @@ public class DriverIssueService {
         driverIssueItemRepository.save(issueItem);
 
         InventoryItem item = findInventoryItemOrThrow(returnReq.getItemId());
-        item.setQuantity(item.getQuantity() + returnReq.getQuantity().intValue());
+        Long locationId = issueItem.getLocationId();
+        inventoryLocationStockService.adjust(item.getId(), locationId, returnReq.getQuantity().intValue());
+        item.setQuantity((item.getQuantity() == null ? 0 : item.getQuantity()) + returnReq.getQuantity().intValue());
         inventoryItemRepository.save(item);
 
         StockMovement movement = StockMovement.builder()
@@ -394,6 +421,7 @@ public class DriverIssueService {
                 .referenceNumber(issue.getIssueNumber())
                 .performedBy(String.valueOf(userId))
                 .referenceType("DRIVER_RETURN")
+                .locationId(locationId)
                 .requiresApproval(false)
                 .approvalStatus("APPROVED")
                 .build();
@@ -422,11 +450,15 @@ public class DriverIssueService {
         driverIssueItemRepository.save(oldItem);
 
         InventoryItem inventoryItem = findInventoryItemOrThrow(swapRequest.getOldItemId());
+        Long locationId = oldItem.getLocationId();
+        inventoryLocationStockService.adjust(inventoryItem.getId(), locationId,
+                returnQuantity.intValue());
         inventoryItem.setHoldCode(swapRequest.getDamagedCondition());
         inventoryItem.setHoldReason(swapRequest.getDamageNotes());
         inventoryItem.setHoldDate(LocalDateTime.now());
         inventoryItem.setHeldBy(String.valueOf(userId));
-        inventoryItem.setQuantity(inventoryItem.getQuantity() + returnQuantity.intValue());
+        inventoryItem.setQuantity((inventoryItem.getQuantity() == null ? 0 : inventoryItem.getQuantity())
+                + returnQuantity.intValue());
         inventoryItemRepository.save(inventoryItem);
 
         StockMovement returnMovement = StockMovement.builder()
@@ -440,6 +472,7 @@ public class DriverIssueService {
                 .referenceNumber(oldIssue.getIssueNumber())
                 .performedBy(String.valueOf(userId))
                 .referenceType("DRIVER_SWAP_RETURN")
+                .locationId(locationId)
                 .requiresApproval(false)
                 .approvalStatus("APPROVED")
                 .build();
@@ -468,6 +501,7 @@ public class DriverIssueService {
 
         DriverIssueItemRequestDTO itemRequest = new DriverIssueItemRequestDTO();
         itemRequest.setItemId(swapRequest.getNewItemId());
+        itemRequest.setLocationId(swapRequest.getLocationId());
         itemRequest.setQuantity(BigDecimal.valueOf(swapRequest.getNewQuantity()));
         itemRequest.setCondition("NEW");
         itemRequest.setNotes(String.format("Swap replacement for %s", swapRequest.getDamagedCondition()));
@@ -541,7 +575,7 @@ public class DriverIssueService {
     }
 
     private InventoryItem findInventoryItemOrThrow(Long itemId) {
-        return inventoryItemRepository.findById(itemId)
+        return inventoryItemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new EntityNotFoundException("Inventory item not found: " + itemId));
     }
 
@@ -575,6 +609,7 @@ public class DriverIssueService {
         return DriverIssueItemResponseDTO.builder()
                 .id(item.getId())
                 .itemId(item.getItemId())
+                .locationId(item.getLocationId())
                 .itemName(inventoryItem != null ? inventoryItem.getName() : "Unknown")
                 .itemCategory(inventoryItem != null ? inventoryItem.getCategory() : null)
                 .quantityIssued(item.getQuantityIssued())

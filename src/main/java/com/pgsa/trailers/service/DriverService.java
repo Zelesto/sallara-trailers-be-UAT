@@ -57,6 +57,8 @@ public class DriverService {
         if (driverRepository.findByLicenseNumberIgnoreCase(licenseNumber).isPresent()) {
             throw new RuntimeException("Driver with license number " + request.getLicenseNumber() + " already exists");
         }
+        String nationalIdNumber = normalizeNationalId(request.getNationalIdNumber());
+        ensureNationalIdAvailable(nationalIdNumber, null);
         
         // Get or create AppUser
         AppUser appUser;
@@ -76,6 +78,7 @@ public class DriverService {
         Driver driver = new Driver();
         mapRequestToEntity(request, driver);
         driver.setLicenseNumber(licenseNumber);
+        driver.setNationalIdNumber(nationalIdNumber);
         driver.setEmail(normalizeEmail(request.getEmail()));
         driver.setAppUser(appUser);
         appUser.setFirstName(driver.getFirstName());
@@ -139,6 +142,11 @@ public class DriverService {
         }
         if (request.getPhoneNumber() != null) {
             driver.setPhoneNumber(request.getPhoneNumber().trim());
+        }
+        if (request.getNationalIdNumber() != null && !request.getNationalIdNumber().isBlank()) {
+            String nationalIdNumber = normalizeNationalId(request.getNationalIdNumber());
+            ensureNationalIdAvailable(nationalIdNumber, driver.getId());
+            driver.setNationalIdNumber(nationalIdNumber);
         }
         if (request.getLicenseNumber() != null) {
             String licenseNumber = request.getLicenseNumber().trim();
@@ -332,6 +340,9 @@ public class DriverService {
         if (request.getPhoneNumber() != null) {
             driver.setPhoneNumber(request.getPhoneNumber().trim());
         }
+        if (request.getNationalIdNumber() != null && !request.getNationalIdNumber().isBlank()) {
+            driver.setNationalIdNumber(normalizeNationalId(request.getNationalIdNumber()));
+        }
         if (request.getEmail() != null) {
             driver.setEmail(request.getEmail().trim());
         }
@@ -512,6 +523,28 @@ public class DriverService {
             throw new IllegalArgumentException("A valid email address is required for driver app access");
         }
         return normalized;
+    }
+
+    private String normalizeNationalId(String nationalIdNumber) {
+        if (nationalIdNumber == null || nationalIdNumber.isBlank()) {
+            return null;
+        }
+        String normalized = nationalIdNumber.trim().replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+        if (normalized.length() > 50) {
+            throw new IllegalArgumentException("National ID number must not exceed 50 characters");
+        }
+        return normalized.isEmpty() ? null : normalized;
+    }
+
+    private void ensureNationalIdAvailable(String nationalIdNumber, Long currentDriverId) {
+        if (nationalIdNumber == null) {
+            return;
+        }
+        driverRepository.findByNationalIdNumberIgnoreCase(nationalIdNumber).ifPresent(existing -> {
+            if (currentDriverId == null || !existing.getId().equals(currentDriverId)) {
+                throw new IllegalArgumentException("National ID number is already assigned to another driver");
+            }
+        });
     }
 
     private DriverDTO convertToDTO(Driver driver) {

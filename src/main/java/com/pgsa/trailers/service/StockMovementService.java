@@ -6,6 +6,7 @@ import com.pgsa.trailers.entity.inventory.InventoryItem;
 import com.pgsa.trailers.entity.inventory.StockMovement;
 import com.pgsa.trailers.entity.InsufficientStockException;
 import com.pgsa.trailers.repository.InventoryItemRepository;
+import com.pgsa.trailers.repository.InventoryLocationRepository;
 import com.pgsa.trailers.repository.StockMovementRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,8 @@ public class StockMovementService {
 
     private final StockMovementRepository stockMovementRepository;
     private final InventoryItemRepository inventoryItemRepository;
+    private final InventoryLocationRepository inventoryLocationRepository;
+    private final InventoryLocationStockService inventoryLocationStockService;
 
     /**
      * Record a new stock movement with validation
@@ -47,15 +50,24 @@ public class StockMovementService {
         log.info("Current stock for item {}: {} {}", item.getName(), item.getQuantity(), item.getUnitOfMeasure());
 
         // Validate movement type
-        if (!request.getMovementType().matches("IN|OUT|ADJUSTMENT")) {
+        if (request.getMovementType() == null || !request.getMovementType().matches("IN|OUT|ADJUSTMENT")) {
             throw new RuntimeException("Invalid movement type. Use IN, OUT, or ADJUSTMENT");
+        }
+        if (request.getQuantity() == null || request.getQuantity() <= 0) {
+            throw new IllegalArgumentException("Movement quantity must be greater than zero");
+        }
+        Long locationId = request.getLocationId() != null ? request.getLocationId() : item.getLocationId();
+        if (locationId != null) {
+            inventoryLocationStockService.validateLocation(locationId);
         }
 
         // =============================================
         // STOCK VALIDATION FOR OUT MOVEMENTS
         // =============================================
         if ("OUT".equals(request.getMovementType())) {
-            int currentQuantity = item.getQuantity() != null ? item.getQuantity() : 0;
+            int currentQuantity = locationId == null
+                    ? (item.getQuantity() != null ? item.getQuantity() : 0)
+                    : inventoryLocationStockService.getBalance(item.getId(), locationId);
             int requestedQuantity = request.getQuantity();
             
             // Check if there's enough stock
@@ -124,6 +136,7 @@ public class StockMovementService {
                 .performedBy(request.getPerformedBy())
                 .tripId(request.getTripId())
                 .fuelSlipId(request.getFuelSlipId())
+                .locationId(locationId)
                 .requiresApproval(requiresApproval)
                 .approvalStatus(isApproved ? "APPROVED" : "PENDING")
                 .build();
@@ -255,7 +268,9 @@ public class StockMovementService {
             InventoryItem item = inventoryItemRepository.findById(movement.getItemId())
                     .orElseThrow(() -> new RuntimeException("Item not found"));
             
-            int currentQuantity = item.getQuantity() != null ? item.getQuantity() : 0;
+            int currentQuantity = movement.getLocationId() == null
+                    ? (item.getQuantity() != null ? item.getQuantity() : 0)
+                    : inventoryLocationStockService.getBalance(item.getId(), movement.getLocationId());
             if (currentQuantity < movement.getQuantity()) {
                 throw new InsufficientStockException(
                     "Cannot approve: Insufficient stock for " + item.getName() + 
@@ -349,11 +364,44 @@ public class StockMovementService {
         return item.getQuantity() != null ? item.getQuantity() : 0;
     }
 
+    @Transactional
+    public StockMovementResponseDTO transferStock(StockMovementRequestDTO request) {
+        if (request.getItemId() == null || request.getQuantity() == null) {
+            throw new IllegalArgumentException("Item and quantity are required for a stock transfer");
+        }
+        InventoryItem item = inventoryItemRepository.findByIdForUpdate(request.getItemId())
+                .orElseThrow(() -> new RuntimeException("Inventory item not found with ID: " + request.getItemId()));
+        inventoryLocationStockService.transfer(item.getId(), request.getSourceLocationId(),
+                request.getDestinationLocationId(), request.getQuantity());
+
+        String referenceNumber = request.getReferenceNumber();
+        if (referenceNumber == null || referenceNumber.isBlank()) {
+            referenceNumber = "TRF-" + System.currentTimeMillis();
+        }
+        StockMovement movement = StockMovement.builder()
+                .itemId(item.getId())
+                .quantity(request.getQuantity())
+                .movementType("TRANSFER")
+                .reason(request.getReason())
+                .notes(request.getNotes())
+                .referenceNumber(referenceNumber)
+                .referenceType("TRANSFER")
+                .performedBy(request.getPerformedBy())
+                .sourceLocationId(request.getSourceLocationId())
+                .destinationLocationId(request.getDestinationLocationId())
+                .requiresApproval(false)
+                .approvalStatus("APPROVED")
+                .approvedBy(request.getPerformedBy())
+                .approvedAt(LocalDateTime.now())
+                .build();
+        return mapToResponseDTO(stockMovementRepository.save(movement));
+    }
+
     /**
      * Update inventory quantity based on movement
      */
     private void updateInventoryQuantity(StockMovement movement) {
-        InventoryItem item = inventoryItemRepository.findById(movement.getItemId())
+        InventoryItem item = inventoryItemRepository.findByIdForUpdate(movement.getItemId())
                 .orElseThrow(() -> new RuntimeException("Item not found with ID: " + movement.getItemId()));
         
         int currentQuantity = item.getQuantity() != null ? item.getQuantity() : 0;
@@ -362,6 +410,7 @@ public class StockMovementService {
         switch (movement.getMovementType()) {
             case "IN":
                 newQuantity = currentQuantity + movement.getQuantity();
+                inventoryLocationStockService.adjust(item.getId(), movement.getLocationId(), movement.getQuantity());
                 log.info("Adding {} units to item {}. Current: {}, New: {}", 
                         movement.getQuantity(), item.getName(), currentQuantity, newQuantity);
                 break;
@@ -374,6 +423,7 @@ public class StockMovementService {
                     );
                 }
                 newQuantity = currentQuantity - movement.getQuantity();
+                inventoryLocationStockService.adjust(item.getId(), movement.getLocationId(), -movement.getQuantity());
                 log.info("Removing {} units from item {}. Current: {}, New: {}", 
                         movement.getQuantity(), item.getName(), currentQuantity, newQuantity);
                 
@@ -387,7 +437,15 @@ public class StockMovementService {
                 }
                 break;
             case "ADJUSTMENT":
-                newQuantity = movement.getQuantity();
+                if (movement.getLocationId() == null) {
+                    newQuantity = movement.getQuantity();
+                } else {
+                    int currentLocationQuantity = inventoryLocationStockService.getBalance(
+                            item.getId(), movement.getLocationId());
+                    int quantityDelta = movement.getQuantity() - currentLocationQuantity;
+                    inventoryLocationStockService.adjust(item.getId(), movement.getLocationId(), quantityDelta);
+                    newQuantity = currentQuantity + quantityDelta;
+                }
                 log.info("Adjusting item {} quantity to: {}", item.getName(), newQuantity);
                 break;
             default:
@@ -441,6 +499,12 @@ public class StockMovementService {
                 .createdAt(movement.getCreatedAt())
                 .tripId(movement.getTripId())
                 .fuelSlipId(movement.getFuelSlipId())
+                .locationId(movement.getLocationId())
+                .locationName(locationName(movement.getLocationId()))
+                .sourceLocationId(movement.getSourceLocationId())
+                .sourceLocationName(locationName(movement.getSourceLocationId()))
+                .destinationLocationId(movement.getDestinationLocationId())
+                .destinationLocationName(locationName(movement.getDestinationLocationId()))
                 .requiresApproval(movement.getRequiresApproval())
                 .approvalStatus(movement.getApprovalStatus())
                 .approvedBy(movement.getApprovedBy())
@@ -450,5 +514,11 @@ public class StockMovementService {
                 .rejectedAt(movement.getRejectedAt())
                 .rejectionReason(movement.getRejectionReason())
                 .build();
+    }
+
+    private String locationName(Long locationId) {
+        return locationId == null ? null : inventoryLocationRepository.findById(locationId)
+                .map(location -> location.getName())
+                .orElse(null);
     }
 }

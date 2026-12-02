@@ -16,6 +16,7 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     List<LeaveRequest> findByDriverId(Long driverId);
 
     List<LeaveRequest> findByDriverIdAndStatus(Long driverId, String status);
+    List<LeaveRequest> findByStatusOrderByRequestedAtAsc(String status);
 
     List<LeaveRequest> findByDriverIdAndStartDateBetween(Long driverId, LocalDate startDate, LocalDate endDate);
 

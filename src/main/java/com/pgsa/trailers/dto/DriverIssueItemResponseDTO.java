@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 public class DriverIssueItemResponseDTO {
     private Long id;
     private Long itemId;
+    private Long locationId;
     private String itemName;
     private String itemCategory;
     private BigDecimal quantityIssued;

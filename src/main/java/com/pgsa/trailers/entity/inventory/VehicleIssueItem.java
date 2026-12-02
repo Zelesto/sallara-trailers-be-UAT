@@ -30,6 +30,9 @@ public class VehicleIssueItem {
     @Column(name = "item_id", nullable = false)
     private Long itemId;
 
+    @Column(name = "location_id")
+    private Long locationId;
+
     @Column(name = "quantity_issued", nullable = false)
     private BigDecimal quantityIssued;
 

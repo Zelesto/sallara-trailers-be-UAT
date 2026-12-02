@@ -56,6 +56,15 @@ public class StockMovement {
     @Column(name = "fuel_slip_id")
     private Long fuelSlipId;
 
+    @Column(name = "location_id")
+    private Long locationId;
+
+    @Column(name = "source_location_id")
+    private Long sourceLocationId;
+
+    @Column(name = "destination_location_id")
+    private Long destinationLocationId;
+
     @Column(name = "driver_id")
     private Long driverId;
 

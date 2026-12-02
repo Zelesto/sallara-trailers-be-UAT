@@ -6,8 +6,10 @@ import com.pgsa.trailers.dto.InventoryItemResponseDTO;
 import com.pgsa.trailers.dto.InventoryStatisticsDTO;
 import com.pgsa.trailers.entity.inventory.InventoryItem;
 import com.pgsa.trailers.entity.inventory.InventoryLocation;
+import com.pgsa.trailers.entity.inventory.InventoryLocationStock;
 import com.pgsa.trailers.repository.InventoryItemRepository;
 import com.pgsa.trailers.repository.InventoryLocationRepository;
+import com.pgsa.trailers.repository.InventoryLocationStockRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -22,6 +24,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.Collectors;
 
 @Service
@@ -32,6 +36,8 @@ public class InventoryItemService {
 
     private final InventoryItemRepository inventoryItemRepository;
     private final InventoryLocationRepository inventoryLocationRepository;
+    private final InventoryLocationStockRepository inventoryLocationStockRepository;
+    private final InventoryLocationStockService inventoryLocationStockService;
 
     @Transactional(readOnly = true)
     public Page<InventoryItemResponseDTO> getAllItems(Pageable pageable) {
@@ -65,10 +71,28 @@ public class InventoryItemService {
 
     @Transactional(readOnly = true)
     public List<InventoryItemResponseDTO> getItemsByLocation(Long locationId) {
-        return inventoryItemRepository.findByLocationId(locationId)
+        InventoryLocation location = inventoryLocationRepository.findById(locationId)
+                .orElseThrow(() -> new RuntimeException("Inventory location not found with ID: " + locationId));
+        List<InventoryLocationStock> stockRows = inventoryLocationStockRepository.findByLocationId(locationId);
+        Map<Long, InventoryItem> itemsById = inventoryItemRepository.findAllById(
+                        stockRows.stream().map(InventoryLocationStock::getItemId).distinct().toList())
                 .stream()
-                .map(this::mapToResponseDTO)
-                .collect(Collectors.toList());
+                .collect(Collectors.toMap(InventoryItem::getId, item -> item));
+
+        return stockRows.stream().map(stock -> {
+            InventoryItem item = itemsById.get(stock.getItemId());
+            if (item == null) {
+                throw new IllegalStateException("Inventory stock refers to a missing item");
+            }
+            int quantity = stock.getQuantity() == null ? 0 : stock.getQuantity();
+            InventoryItemResponseDTO response = mapToResponseDTO(item);
+            response.setLocationId(locationId);
+            response.setLocationName(location.getName());
+            response.setQuantity(quantity);
+            response.setStatus(quantity <= 0 ? "Out of Stock"
+                    : item.getMinLevel() != null && quantity <= item.getMinLevel() ? "Low Stock" : "In Stock");
+            return response;
+        }).collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
@@ -120,7 +144,7 @@ public class InventoryItemService {
     }
 
     public InventoryItemResponseDTO updateQuantity(Long id, Integer quantity, String operation) {
-        InventoryItem item = inventoryItemRepository.findById(id)
+        InventoryItem item = inventoryItemRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new RuntimeException("Inventory item not found with ID: " + id));
 
         int currentQuantity = item.getQuantity() != null ? item.getQuantity() : 0;
@@ -143,6 +167,10 @@ public class InventoryItemService {
             throw new RuntimeException("Quantity cannot be negative");
         }
 
+        int quantityDelta = newQuantity - currentQuantity;
+        if (quantityDelta != 0 && item.getLocationId() != null) {
+            inventoryLocationStockService.adjust(item.getId(), item.getLocationId(), quantityDelta);
+        }
         item.setQuantity(newQuantity);
         InventoryItem updated = inventoryItemRepository.save(item);
         log.info("Updated quantity for item ID: {} from {} to {}", id, currentQuantity, newQuantity);
@@ -195,6 +223,9 @@ public class InventoryItemService {
             .build();
 
     InventoryItem saved = inventoryItemRepository.save(item);
+    if (saved.getLocationId() != null) {
+        inventoryLocationStockService.initialize(saved.getId(), saved.getLocationId(), saved.getQuantity());
+    }
     log.info("Created inventory item with ID: {} and SKU: {}", saved.getId(), saved.getSku());
     return mapToResponseDTO(saved);
 }
@@ -215,8 +246,19 @@ private String generateSku(String category) {
     public InventoryItemResponseDTO updateItem(Long id, InventoryItemRequestDTO request) {
         log.info("Updating inventory item: {}", id);
         
-        InventoryItem item = inventoryItemRepository.findById(id)
+        InventoryItem item = inventoryItemRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new RuntimeException("Inventory item not found with ID: " + id));
+
+        if (request.getLocationId() != null && !Objects.equals(request.getLocationId(), item.getLocationId())) {
+            boolean hasLocatedStock = inventoryLocationStockService.getBalances(id).stream()
+                    .anyMatch(stock -> stock.getQuantity() != null && stock.getQuantity() > 0);
+            if (hasLocatedStock) {
+                throw new IllegalArgumentException("Use a stock transfer to change an item's stock location");
+            }
+            item.setLocationId(request.getLocationId());
+            inventoryLocationStockService.initialize(id, request.getLocationId(),
+                    item.getQuantity() == null ? 0 : item.getQuantity());
+        }
 
         // Update basic fields
         if (request.getName() != null) item.setName(request.getName());
@@ -224,8 +266,17 @@ private String generateSku(String category) {
         if (request.getUnitOfMeasure() != null) item.setUnitOfMeasure(request.getUnitOfMeasure());
         if (request.getIsConsumable() != null) item.setIsConsumable(request.getIsConsumable());
         if (request.getReorderLevel() != null) item.setReorderLevel(request.getReorderLevel());
-        if (request.getLocationId() != null) item.setLocationId(request.getLocationId());
-        if (request.getQuantity() != null) item.setQuantity(request.getQuantity());
+        if (request.getQuantity() != null) {
+            if (request.getQuantity() < 0) {
+                throw new IllegalArgumentException("Quantity cannot be negative");
+            }
+            int currentQuantity = item.getQuantity() == null ? 0 : item.getQuantity();
+            int quantityDelta = request.getQuantity() - currentQuantity;
+            if (quantityDelta != 0 && item.getLocationId() != null) {
+                inventoryLocationStockService.adjust(item.getId(), item.getLocationId(), quantityDelta);
+            }
+            item.setQuantity(request.getQuantity());
+        }
         if (request.getUnitCost() != null) item.setUnitCost(request.getUnitCost());
         if (request.getMinLevel() != null) item.setMinLevel(request.getMinLevel());
         if (request.getNotes() != null) item.setNotes(request.getNotes());

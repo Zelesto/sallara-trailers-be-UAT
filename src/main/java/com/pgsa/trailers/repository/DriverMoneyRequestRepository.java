@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface DriverMoneyRequestRepository extends JpaRepository<DriverMoneyRequest, Long> {
     List<DriverMoneyRequest> findByDriverIdOrderByRequestedAtDesc(Long driverId);
+    List<DriverMoneyRequest> findByStatusOrderByRequestedAtAsc(String status);
 }

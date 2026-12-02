@@ -26,6 +26,12 @@ public class StockMovementResponseDTO {
     private LocalDateTime createdAt;
     private Long tripId;
     private Long fuelSlipId;
+    private Long locationId;
+    private String locationName;
+    private Long sourceLocationId;
+    private String sourceLocationName;
+    private Long destinationLocationId;
+    private String destinationLocationName;
     
     // Approval fields
     private Boolean requiresApproval;

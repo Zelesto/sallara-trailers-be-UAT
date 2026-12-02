@@ -6,6 +6,7 @@ import com.pgsa.trailers.dto.TimesheetEntryDTO;
 import com.pgsa.trailers.entity.assets.Driver;
 import com.pgsa.trailers.entity.attendance.TimesheetEntry;
 import com.pgsa.trailers.repository.DriverRepository;
+import com.pgsa.trailers.service.DriverMobileActionService;
 import com.pgsa.trailers.service.TimesheetService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,32 +30,45 @@ public class TimesheetController {
 
     private final TimesheetService timesheetService;
     private final DriverRepository driverRepository;
+    private final DriverMobileActionService actionService;
 
     @PostMapping("/punch")
-public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request, Authentication authentication) {
-    if (request == null) {
-        return ResponseEntity.badRequest().body("Punch request is required");
-    }
+    public ResponseEntity<?> punch(
+            @RequestBody PunchRequestDTO request,
+            @RequestHeader(name = "X-Client-Action-Id", required = false) String clientActionId,
+            Authentication authentication) {
+        if (request == null) {
+            return ResponseEntity.badRequest().body("Punch request is required");
+        }
 
-    log.info("POST /api/timesheet/punch - Driver: {}, Type: {}", request.getDriverId(), request.getPunchType());
-    
-    // Validate driverId
-    if (request.getDriverId() == null) {
-        return ResponseEntity.badRequest().body("Driver ID is required");
+        log.info("POST /api/timesheet/punch - Driver: {}, Type: {}",
+                request.getDriverId(), request.getPunchType());
+
+        if (request.getDriverId() == null) {
+            return ResponseEntity.badRequest().body("Driver ID is required");
+        }
+        Driver driver = ensureDriverAccess(request.getDriverId(), authentication);
+        if (DriverMobileController.isEventTimeTooFarAhead(request.getOccurredAt())) {
+            return ResponseEntity.badRequest().body("Event time cannot be in the future");
+        }
+
+        try {
+            if (clientActionId != null) {
+                request.setDriverId(driver.getId());
+                TimesheetEntryDTO entry = actionService.execute(driver, clientActionId, "PUNCH",
+                        TimesheetEntryDTO.class, () -> timesheetService.toDto(timesheetService.punch(request)));
+                return ResponseEntity.ok(entry);
+            }
+            TimesheetEntry entry = timesheetService.punch(request);
+            return ResponseEntity.ok(entry);
+        } catch (RuntimeException e) {
+            log.error("Error processing punch: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            log.error("Error processing punch: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError().body("Failed to process punch");
+        }
     }
-    ensureDriverAccess(request.getDriverId(), authentication);
-    
-    try {
-        TimesheetEntry entry = timesheetService.punch(request);
-        return ResponseEntity.ok(entry);
-    } catch (RuntimeException e) {
-        log.error("Error processing punch: {}", e.getMessage());
-        return ResponseEntity.badRequest().body(e.getMessage());
-    } catch (Exception e) {
-        log.error("Error processing punch: {}", e.getMessage(), e);
-        return ResponseEntity.internalServerError().body("Failed to process punch");
-    }
-}
 
     @GetMapping("/driver/{driverId}")
     public ResponseEntity<List<TimesheetEntry>> getEntriesByDriver(
@@ -104,13 +118,14 @@ public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request, Authenticat
         }
     }
 
-    private void ensureDriverAccess(Long requestedDriverId, Authentication authentication) {
+    private Driver ensureDriverAccess(Long requestedDriverId, Authentication authentication) {
         boolean canViewAllDrivers = authentication.getAuthorities().stream()
                 .anyMatch(authority -> List.of(
                                 "ROLE_SUPER_ADMIN", "ROLE_MANAGER", "ROLE_DISPATCHER")
                         .contains(authority.getAuthority()));
         if (canViewAllDrivers) {
-            return;
+            return driverRepository.findById(requestedDriverId)
+                    .orElseThrow(() -> new AccessDeniedException("Driver record was not found"));
         }
 
         Driver driver = driverRepository.findByEmail(authentication.getName())
@@ -118,5 +133,6 @@ public ResponseEntity<?> punch(@RequestBody PunchRequestDTO request, Authenticat
         if (!driver.getId().equals(requestedDriverId)) {
             throw new AccessDeniedException("Drivers can only access their own timesheet");
         }
+        return driver;
     }
 }

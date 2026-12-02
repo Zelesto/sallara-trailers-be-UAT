@@ -35,13 +35,14 @@ public class StockCountService {
     private final InventoryItemRepository inventoryItemRepository;
     private final InventoryLocationRepository inventoryLocationRepository;
     private final StockMovementRepository stockMovementRepository;
+    private final InventoryLocationStockService inventoryLocationStockService;
 
     /**
      * Record a stock movement - FIXED: Use String for movement type
      */
     public void recordStockMovement(StockMovement movement) {
         // Validate the item exists
-        InventoryItem item = inventoryItemRepository.findById(movement.getItemId())
+        InventoryItem item = inventoryItemRepository.findByIdForUpdate(movement.getItemId())
                 .orElseThrow(() -> new RuntimeException("Inventory item not found"));
 
         // Validate location
@@ -56,6 +57,8 @@ public class StockCountService {
         if (movementTypeStr == null || movementTypeStr.trim().isEmpty()) {
             throw new RuntimeException("Movement type is required");
         }
+        Long locationId = movement.getLocationId() != null ? movement.getLocationId() : item.getLocationId();
+        movement.setLocationId(locationId);
 
         // Set reference type and ID if needed
         // movement.setReferenceType("STOCK_COUNT");
@@ -69,15 +72,24 @@ public class StockCountService {
         int quantity = movement.getQuantity();
         
         // Use String constants for comparison
-        if (MOVEMENT_TYPE_IN.equals(movementTypeStr)) {
+        if (MOVEMENT_TYPE_IN.equals(movementTypeStr) || MOVEMENT_TYPE_RETURN.equals(movementTypeStr)) {
+            inventoryLocationStockService.adjust(item.getId(), locationId, quantity);
             item.setQuantity(currentQuantity + quantity);
             log.info("✅ Added {} units to item {}", quantity, movement.getItemId());
         } else if (MOVEMENT_TYPE_OUT.equals(movementTypeStr)) {
             int newQuantity = Math.max(0, currentQuantity - quantity);
+            inventoryLocationStockService.adjust(item.getId(), locationId, newQuantity - currentQuantity);
             item.setQuantity(newQuantity);
             log.info("✅ Removed {} units from item {}", quantity, movement.getItemId());
         } else if (MOVEMENT_TYPE_ADJUSTMENT.equals(movementTypeStr)) {
-            item.setQuantity(quantity);
+            if (locationId == null) {
+                item.setQuantity(quantity);
+            } else {
+                int currentLocationQuantity = inventoryLocationStockService.getBalance(item.getId(), locationId);
+                int quantityDelta = quantity - currentLocationQuantity;
+                inventoryLocationStockService.adjust(item.getId(), locationId, quantityDelta);
+                item.setQuantity(currentQuantity + quantityDelta);
+            }
             log.info("✅ Adjusted item {} to {} units", movement.getItemId(), quantity);
         } else {
             log.warn("⚠️ Unknown movement type: {}, skipping quantity update", movementTypeStr);

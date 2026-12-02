@@ -28,6 +28,7 @@ import com.pgsa.trailers.service.IncidentService;
 import com.pgsa.trailers.service.DriverMobileActionService;
 import com.pgsa.trailers.service.LeaveService;
 import com.pgsa.trailers.service.TimesheetService;
+import com.pgsa.trailers.service.NotificationService;
 import com.pgsa.trailers.service.TripService;
 import com.pgsa.trailers.service.util.SecurityUtil;
 import jakarta.validation.Valid;
@@ -72,6 +73,7 @@ public class DriverMobileController {
     private final IncidentService incidentService;
     private final FuelSlipService fuelSlipService;
     private final DriverMobileActionService actionService;
+    private final NotificationService notificationService;
     private final DriverTripUpdateRepository tripUpdateRepository;
     private final DriverMoneyRequestRepository moneyRequestRepository;
     private final SecurityUtil securityUtil;
@@ -110,14 +112,14 @@ public class DriverMobileController {
 
         return timesheetService.getEntriesByDriver(getCurrentDriver().getId(), startDate, endDate)
                 .stream()
-                .map(this::toTimesheetDto)
+                .map(timesheetService::toDto)
                 .toList();
     }
 
     @GetMapping("/timesheets/active")
     public ResponseEntity<TimesheetEntryDTO> getActiveTimesheet() {
         TimesheetEntry entry = timesheetService.findActiveEntry(getCurrentDriver().getId());
-        return entry == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(toTimesheetDto(entry));
+        return entry == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(timesheetService.toDto(entry));
     }
 
     @PostMapping("/punch")
@@ -128,7 +130,7 @@ public class DriverMobileController {
         validateEventTime(request.getOccurredAt());
         request.setDriverId(driver.getId());
         return actionService.execute(driver, clientActionId, "PUNCH",
-                TimesheetEntryDTO.class, () -> toTimesheetDto(timesheetService.punch(request)));
+                TimesheetEntryDTO.class, () -> timesheetService.toDto(timesheetService.punch(request)));
     }
 
     @PostMapping("/trips/{tripId}/start")
@@ -298,7 +300,13 @@ public class DriverMobileController {
             request.setReason(input.reason().trim());
             request.setStatus("PENDING");
             request.setRequestedAt(LocalDateTime.now());
-            return toMoneyRequestSummary(moneyRequestRepository.save(request));
+            DriverMoneyRequest saved = moneyRequestRepository.save(request);
+            notificationService.notifyRoles(List.of("SUPER_ADMIN", "FINANCE"),
+                    "Driver money request awaiting approval",
+                    driver.getFirstName() + " " + driver.getLastName() + " submitted a "
+                            + requestType.toLowerCase() + " money request.",
+                    "MONEY_REQUEST", "MONEY_REQUEST", saved.getId(), "/approvals?tab=money");
+            return toMoneyRequestSummary(saved);
         });
     }
 
@@ -370,29 +378,6 @@ public class DriverMobileController {
     static boolean isEventTimeTooFarAhead(LocalDateTime occurredAt) {
         return occurredAt != null
                 && occurredAt.isAfter(LocalDateTime.now(DRIVER_EVENT_TIME_ZONE).plusMinutes(5));
-    }
-
-    private TimesheetEntryDTO toTimesheetDto(TimesheetEntry entry) {
-        TimesheetEntryDTO dto = new TimesheetEntryDTO();
-        dto.setId(entry.getId());
-        dto.setDriverId(entry.getDriver().getId());
-        dto.setEntryDate(entry.getEntryDate());
-        dto.setStartTime(entry.getStartTime());
-        dto.setEndTime(entry.getEndTime());
-        dto.setBreakDuration(entry.getBreakDuration());
-        dto.setTotalHours(entry.getTotalHours());
-        dto.setActivityType(entry.getActivityType());
-        dto.setStatus(entry.getStatus());
-        dto.setNotes(entry.getNotes());
-        dto.setPunchStatus(entry.getPunchStatus());
-        dto.setPunchLocation(entry.getPunchLocation());
-        dto.setPunchLatitude(entry.getPunchLatitude());
-        dto.setPunchLongitude(entry.getPunchLongitude());
-        dto.setClockInTime(entry.getClockInTime());
-        dto.setClockOutTime(entry.getClockOutTime());
-        dto.setBreakStartTime(entry.getBreakStartTime());
-        dto.setBreakEndTime(entry.getBreakEndTime());
-        return dto;
     }
 
     private LeaveRequestSummary toLeaveRequestSummary(LeaveRequest request) {

@@ -19,6 +19,9 @@ public class SwapItemRequestDTO {
     
     // The new item being issued (replacement)
     private Long newItemId;
+
+    // Location the replacement is issued from
+    private Long locationId;
     
     // Quantity of the new item to issue
     private Integer newQuantity;

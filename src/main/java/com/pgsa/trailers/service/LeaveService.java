@@ -2,6 +2,7 @@
 package com.pgsa.trailers.service;
 
 import com.pgsa.trailers.dto.LeaveRequestDTO;
+import com.pgsa.trailers.dto.LeaveApprovalDTO;
 import com.pgsa.trailers.entity.assets.Driver;
 import com.pgsa.trailers.entity.attendance.LeaveBalance;
 import com.pgsa.trailers.entity.attendance.LeaveRequest;
@@ -30,6 +31,7 @@ public class LeaveService {
     private final LeaveBalanceRepository leaveBalanceRepository;
     private final LeaveTypeRepository leaveTypeRepository;
     private final DriverRepository driverRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public LeaveRequest requestLeave(LeaveRequestDTO request) {
@@ -71,7 +73,13 @@ public class LeaveService {
         balance.setRemainingDays(balance.getRemainingDays().subtract(BigDecimal.valueOf(days)));
         leaveBalanceRepository.save(balance);
 
-        return leaveRequestRepository.save(leaveRequest);
+        LeaveRequest saved = leaveRequestRepository.save(leaveRequest);
+        notificationService.notifyRoles(List.of("SUPER_ADMIN", "MANAGER"),
+                "Leave request awaiting approval",
+                driver.getFirstName() + " " + driver.getLastName() + " submitted a "
+                        + leaveType.getName() + " leave request.",
+                "LEAVE_REQUEST", "LEAVE", saved.getId(), "/approvals?tab=leave");
+        return saved;
     }
 
     @Transactional
@@ -134,4 +142,33 @@ public class LeaveService {
     public List<LeaveBalance> getLeaveBalances(Long driverId) {
         return leaveBalanceRepository.findByDriverId(driverId);
     }
+
+    @Transactional(readOnly = true)
+    public List<LeaveRequest> getPendingLeaveRequests() {
+        return leaveRequestRepository.findByStatusOrderByRequestedAtAsc("PENDING");
+    }
+
+    @Transactional(readOnly = true)
+    public List<LeaveApprovalDTO> getPendingLeaveApprovals() {
+        return getPendingLeaveRequests().stream().map(this::toApprovalDTO).toList();
+    }
+
+    @Transactional
+    public LeaveApprovalDTO approveLeaveForApprover(Long id, Long approverId) {
+        return toApprovalDTO(approveLeave(id, approverId));
+    }
+
+    @Transactional
+    public LeaveApprovalDTO rejectLeaveForApprover(Long id, String reason) {
+        return toApprovalDTO(rejectLeave(id, reason));
+    }
+
+    private LeaveApprovalDTO toApprovalDTO(LeaveRequest request) {
+        return new LeaveApprovalDTO(request.getId(), request.getDriver().getId(),
+                request.getDriver().getFirstName() + " " + request.getDriver().getLastName(),
+                request.getLeaveType().getName(), request.getStartDate(), request.getEndDate(),
+                request.getDurationDays(), request.getStatus(), request.getReason(), request.getNotes(),
+                request.getRejectionReason(), request.getRequestedAt());
+    }
+
 }

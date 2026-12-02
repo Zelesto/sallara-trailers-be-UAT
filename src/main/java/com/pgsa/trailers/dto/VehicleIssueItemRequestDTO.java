@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class VehicleIssueItemRequestDTO {
     private Long itemId;
+    private Long locationId;
     private BigDecimal quantity;
     private String condition; // GOOD, WORN, NEW, etc.
     private String notes;

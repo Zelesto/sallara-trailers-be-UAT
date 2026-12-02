@@ -47,4 +47,10 @@ public class DriverMoneyRequest {
 
     @Column(name = "decision_notes", columnDefinition = "TEXT")
     private String decisionNotes;
+
+    @Column(name = "decision_by")
+    private Long decisionBy;
+
+    @Column(name = "decided_at")
+    private LocalDateTime decidedAt;
 }

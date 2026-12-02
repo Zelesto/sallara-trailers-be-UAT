@@ -1,6 +1,7 @@
 package com.pgsa.trailers.service;
 
 import com.pgsa.trailers.dto.PunchRequestDTO;
+import com.pgsa.trailers.dto.TimesheetEntryDTO;
 import com.pgsa.trailers.entity.assets.Driver;
 import com.pgsa.trailers.entity.attendance.TimesheetEntry;
 import com.pgsa.trailers.repository.DriverRepository;
@@ -166,6 +167,29 @@ public class TimesheetService {
             return null;
         }
         return entries.get(0);
+    }
+
+    public TimesheetEntryDTO toDto(TimesheetEntry entry) {
+        TimesheetEntryDTO dto = new TimesheetEntryDTO();
+        dto.setId(entry.getId());
+        dto.setDriverId(entry.getDriver().getId());
+        dto.setEntryDate(entry.getEntryDate());
+        dto.setStartTime(entry.getStartTime());
+        dto.setEndTime(entry.getEndTime());
+        dto.setBreakDuration(entry.getBreakDuration());
+        dto.setTotalHours(entry.getTotalHours());
+        dto.setActivityType(entry.getActivityType());
+        dto.setStatus(entry.getStatus());
+        dto.setNotes(entry.getNotes());
+        dto.setPunchStatus(entry.getPunchStatus());
+        dto.setPunchLocation(entry.getPunchLocation());
+        dto.setPunchLatitude(entry.getPunchLatitude());
+        dto.setPunchLongitude(entry.getPunchLongitude());
+        dto.setClockInTime(entry.getClockInTime());
+        dto.setClockOutTime(entry.getClockOutTime());
+        dto.setBreakStartTime(entry.getBreakStartTime());
+        dto.setBreakEndTime(entry.getBreakEndTime());
+        return dto;
     }
 
     public TimesheetEntry findBreakEntry(Long driverId) {

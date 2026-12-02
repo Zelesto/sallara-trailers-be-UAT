@@ -587,6 +587,7 @@ public CompletableFuture<Trip> calculateTripDistance(Long tripId) {
         trip.setDriver(driver);
         trip.setSupervisor(supervisor);
         trip.setCustomerId(customerId);
+        synchronizeDriverVehicleAssignment(driver, vehicle);
     
         // ============================================================
         // Set crane_used only (no craneType or craneHours)
@@ -1043,6 +1044,8 @@ public TripResponse endTrip(Long tripId, BigDecimal actualEndOdometer, Long user
             trip.setSupervisor(supervisor);
         }
 
+        synchronizeDriverVehicleAssignment(trip.getDriver(), trip.getVehicle());
+
         if (request.getCustomerId() != null && request.getCustomerId() > 0) {
             Customer customer = customerRepository.findById(request.getCustomerId())
                     .orElseThrow(() -> new TripValidationException("Customer not found with ID: " + request.getCustomerId()));
@@ -1143,6 +1146,12 @@ public TripResponse endTrip(Long tripId, BigDecimal actualEndOdometer, Long user
         log.info("Updated trip ID: {}", tripId);
 
         return tripResponseMapper.toResponse(saved);
+    }
+
+    static void synchronizeDriverVehicleAssignment(Driver driver, Vehicle vehicle) {
+        if (driver != null && vehicle != null && !vehicle.getId().equals(driver.getAssignedVehicleId())) {
+            driver.assignVehicle(vehicle.getId());
+        }
     }
 
     // ============================================================

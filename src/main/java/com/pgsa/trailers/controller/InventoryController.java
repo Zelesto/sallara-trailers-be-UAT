@@ -9,6 +9,7 @@ import com.pgsa.trailers.service.StockCountService;
 import com.pgsa.trailers.service.InventoryItemService;
 import com.pgsa.trailers.service.InventoryLocationService;
 import com.pgsa.trailers.service.StockMovementService;
+import com.pgsa.trailers.service.util.SecurityUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +38,7 @@ public class InventoryController {
     private final StockMovementService stockMovementService;
     private final StockCountService stockCountService;
     private final InventoryItemRepository inventoryItemRepository; // Add this
+    private final SecurityUtil securityUtil;
 
     // =============================================
     // Inventory Items
@@ -229,9 +231,16 @@ public class InventoryController {
 
     @PostMapping("/recordMovement")
     public ResponseEntity<StockMovementResponseDTO> recordMovement(@Valid @RequestBody StockMovementRequestDTO request) {
-        log.info("Recording stock movement: {}", request);
+        request.setPerformedBy(securityUtil.getCurrentUsername());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(stockMovementService.recordMovement(request));
+    }
+
+    @PostMapping("/movements/transfer")
+    public ResponseEntity<StockMovementResponseDTO> transferStock(
+            @Valid @RequestBody StockMovementRequestDTO request) {
+        request.setPerformedBy(securityUtil.getCurrentUsername());
+        return ResponseEntity.status(HttpStatus.CREATED).body(stockMovementService.transferStock(request));
     }
 
     @GetMapping("/movements")
@@ -278,7 +287,7 @@ public class InventoryController {
             @PathVariable Long id,
             @RequestBody Map<String, String> request) {
         log.info("Approving movement with ID: {}", id);
-        String approvedBy = request.getOrDefault("approvedBy", "System");
+        String approvedBy = securityUtil.getCurrentUsername();
         String notes = request.getOrDefault("notes", "");
         return ResponseEntity.ok(stockMovementService.approveMovement(id, approvedBy, notes));
     }
@@ -288,7 +297,7 @@ public class InventoryController {
             @PathVariable Long id,
             @RequestBody Map<String, String> request) {
         log.info("Rejecting movement with ID: {}", id);
-        String rejectedBy = request.getOrDefault("rejectedBy", "System");
+        String rejectedBy = securityUtil.getCurrentUsername();
         String reason = request.getOrDefault("reason", "No reason provided");
         return ResponseEntity.ok(stockMovementService.rejectMovement(id, rejectedBy, reason));
     }

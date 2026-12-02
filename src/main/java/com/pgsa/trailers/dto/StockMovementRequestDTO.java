@@ -21,6 +21,9 @@ public class StockMovementRequestDTO {
     private String performedBy;
     private Long tripId;
     private Long fuelSlipId;
+    private Long locationId;
+    private Long sourceLocationId;
+    private Long destinationLocationId;
     private Boolean requiresApproval;
     
     // Add these fields for immediate approval
