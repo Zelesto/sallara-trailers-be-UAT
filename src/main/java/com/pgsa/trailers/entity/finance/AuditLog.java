@@ -17,8 +17,8 @@ public class AuditLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "audit_uuid", unique = true, length = 36)
-    private String auditUuid;
+    @Column(name = "audit_uuid", unique = true, nullable = false)
+    private UUID auditUuid;
 
     @Column(name = "user_id")
     private Long userId;
