@@ -155,6 +155,7 @@ public class Load extends BaseEntity {
     private BigDecimal totalDepotKm = BigDecimal.ZERO;
 
     @OneToMany(mappedBy = "load", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<Trip> trips = new ArrayList<>();
 
 
@@ -192,6 +193,9 @@ public class Load extends BaseEntity {
             return;
         }
         
+        if (trips == null) {
+            trips = new ArrayList<>();
+        }
         trips.add(trip);
         trip.setLoad(this);
         trip.setLoadNumber(this.loadNumber);

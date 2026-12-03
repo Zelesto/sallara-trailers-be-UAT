@@ -26,6 +26,9 @@ public class ORSRoutingProvider implements RoutingProvider {
     @Value("${openrouteservice.api.key:}")
     private String apiKey;
 
+    @Value("${openrouteservice.api.url:https://api.heigit.org/openrouteservice}")
+    private String apiUrl;
+
     @Override
     public String name() {
         return "openrouteservice";
@@ -48,13 +51,11 @@ public class ORSRoutingProvider implements RoutingProvider {
 
         try {
             // Use driving-car for all vehicles (ORS doesn't have truck-specific for free tier)
-            String url = "https://api.openrouteservice.org/v2/directions/driving-car";
-
-            String body = String.format(
-                "{\"coordinates\": [[%f, %f], [%f, %f]]}",
-                origin.getLng(), origin.getLat(),
-                destination.getLng(), destination.getLat()
-            );
+            String url = apiUrl.replaceAll("/+$", "") + "/v2/directions/driving-car/geojson";
+            String body = objectMapper.writeValueAsString(Map.of("coordinates", new double[][] {
+                {origin.getLng(), origin.getLat()},
+                {destination.getLng(), destination.getLat()}
+            }));
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);

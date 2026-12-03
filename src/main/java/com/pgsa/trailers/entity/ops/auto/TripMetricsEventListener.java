@@ -6,10 +6,11 @@ import com.pgsa.trailers.repository.TripRepository;
 import com.pgsa.trailers.service.TripMetricsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Slf4j
 @Component
@@ -19,9 +20,9 @@ public class TripMetricsEventListener {
     private final TripRepository tripRepository;
     private final TripMetricsService metricsService;
 
-    @Async  // <-- ADD THIS
-    @EventListener
-    @Transactional
+    @Async
+    @TransactionalEventListener(fallbackExecution = true)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onTripPlanned(TripPlannedEvent event) {
         try {
             Trip trip = loadTrip(event.getTripId());
@@ -50,9 +51,9 @@ public class TripMetricsEventListener {
         }
     }
 
-    @Async  // <-- ADD THIS
-    @EventListener
-    @Transactional
+    @Async
+    @TransactionalEventListener(fallbackExecution = true)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onTripCompleted(TripCompletedEvent event) {
         try {
             Trip trip = loadTrip(event.getTripId());

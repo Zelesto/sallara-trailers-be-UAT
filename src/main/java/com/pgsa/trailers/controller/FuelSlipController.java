@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;  // <-- ADD THIS
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.time.LocalDate;
 import java.util.Collections;  // <-- ADD THIS
@@ -37,6 +38,7 @@ public class FuelSlipController {
     // Verify
     // ----------------------
     @PostMapping("/{id}/verify")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'MANAGER', 'DISPATCHER', 'FINANCE')")
     public ResponseEntity<Void> verifySlip(@PathVariable Long id, @RequestParam String verifiedBy) {
         fuelSlipService.verifyFuelSlip(id, verifiedBy);
         return ResponseEntity.ok().build();

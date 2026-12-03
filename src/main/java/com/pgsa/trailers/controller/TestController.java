@@ -14,7 +14,6 @@ import com.pgsa.trailers.service.util.TripNumberGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -39,7 +38,6 @@ public class TestController {
     private final AppUserRepository appUserRepository;
     private final TripNumberGenerator tripNumberGenerator;
     private final SequenceService sequenceService;
-    private final JdbcTemplate jdbcTemplate;
     private final TripRepository tripRepository;
     private final VehicleRepository vehicleRepository;
     private final TripResponseMapper tripResponseMapper;
@@ -66,17 +64,10 @@ public class TestController {
     public ResponseEntity<Map<String, Object>> testGenerate() {
         Map<String, Object> response = new HashMap<>();
         try {
-            // Test 1: Direct JdbcTemplate
+            // Test 1: Sequence allocation
             String year = String.valueOf(java.time.Year.now().getValue());
             String prefix = "TRP-" + year + "-";
-            Long nextNumber = jdbcTemplate.queryForObject(
-                "INSERT INTO sequence (table_name, \"year\", next_number, created_at, updated_at) " +
-                "VALUES ('trip', ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) " +
-                "ON CONFLICT (table_name, \"year\") DO UPDATE SET next_number = sequence.next_number + 1 " +
-                "RETURNING next_number - 1",
-                new Object[]{year},
-                Long.class
-            );
+            Long nextNumber = sequenceService.getNextSequenceNumber("trip", year);
             String directNumber = prefix + String.format("%03d", nextNumber);
             
             // Test 2: TripNumberGenerator

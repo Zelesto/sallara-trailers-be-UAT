@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +54,6 @@ public class LoadService {
     private final TripRepository tripRepository;
     private final CustomerRepository customerRepository;
     private final SequenceService sequenceService;
-    private final JdbcTemplate jdbcTemplate;
 
     // =============================================
     // UPDATE LOAD DISTANCES
@@ -132,27 +130,7 @@ public class LoadService {
     // =============================================
 
     private String generateReferenceNumber() {
-        try {
-            String year = String.valueOf(java.time.Year.now().getValue());
-            String prefix = "REF-" + year + "-";
-            
-            Long nextNumber = jdbcTemplate.queryForObject(
-                "INSERT INTO sequence (table_name, \"year\", next_number, created_at, updated_at) " +
-                "VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) " +
-                "ON CONFLICT (table_name, \"year\") DO UPDATE SET next_number = sequence.next_number + 1 " +
-                "RETURNING next_number - 1",
-                new Object[]{"loadref", year},
-                Long.class
-            );
-            
-            String referenceNumber = prefix + String.format("%03d", nextNumber);
-            log.info("✅ Generated load reference number: {}", referenceNumber);
-            return referenceNumber;
-            
-        } catch (Exception e) {
-            log.error("❌ Error generating load reference number: {}", e.getMessage());
-            return "REF-" + System.currentTimeMillis();
-        }
+        return sequenceService.generateFormattedSequence("loadref", "REF");
     }
 
     @Transactional

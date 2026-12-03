@@ -9,6 +9,7 @@ import com.pgsa.trailers.repository.TimesheetEntryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -29,6 +30,7 @@ public class TimesheetService {
 
     private final TimesheetEntryRepository timesheetEntryRepository;
     private final DriverRepository driverRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     // ------------------------------------------------------------------
     // PUNCH
@@ -49,19 +51,21 @@ public class TimesheetService {
         LocalDateTime occurredAt = request.getOccurredAt() != null
                 ? request.getOccurredAt() : LocalDateTime.now();
 
+        if ("Driver App GPS".equals(request.getLocation()) && !validCoordinates(request)) {
+            throw new IllegalArgumentException("A valid GPS location is required");
+        }
+
         switch (request.getPunchType().toUpperCase()) {
 
             // ----------------------------------------------------------
             case "CLOCK_IN": {
                 log.info("⏰ Processing CLOCK_IN for driver: {}", driver.getFullName());
 
-                if (driver.isClockedIn()) {
-                    log.warn("⚠️ Driver {} is already clocked in", driver.getFullName());
-                    throw new RuntimeException("Driver is already clocked in");
-                }
-
                 // Defensive: close any orphan open rows left behind from previous days
                 closeOrphanEntries(driver.getId(), occurredAt);
+                if (findActiveEntry(driver.getId()) != null) {
+                    throw new RuntimeException("Driver is already clocked in");
+                }
 
                 TimesheetEntry entry = new TimesheetEntry();
                 entry.setDriver(driver);
@@ -79,31 +83,30 @@ public class TimesheetService {
                 driver.clockIn();
                 driverRepository.save(driver);
                 log.info("✅ Driver {} clocked in at {}", driver.getFullName(), driver.getLastClockIn());
-                return timesheetEntryRepository.save(entry);
+                return savePunch(entry, request, occurredAt);
             }
 
             // ----------------------------------------------------------
             case "BREAK_START": {
                 log.info("☕ Processing BREAK_START for driver: {}", driver.getFullName());
 
-                if (driver.isOnBreak()) {
-                    log.warn("⚠️ Driver {} is already on break", driver.getFullName());
-                    throw new RuntimeException("Driver is already on break");
-                }
-
                 TimesheetEntry activeEntry = findActiveEntry(driver.getId());
                 if (activeEntry == null) {
                     log.error("❌ No active clock-in found for driver: {}", driver.getFullName());
                     throw new RuntimeException("No active clock-in found");
                 }
+                if ("ON_BREAK".equals(activeEntry.getPunchStatus())) {
+                    throw new RuntimeException("Driver is already on break");
+                }
 
                 activeEntry.setBreakStartTime(occurredAt);
+                activeEntry.setBreakEndTime(null);
                 activeEntry.setPunchStatus("ON_BREAK");
                 driver.startBreak();
                 driverRepository.save(driver);
 
                 log.info("✅ Driver {} started break at {}", driver.getFullName(), occurredAt);
-                return timesheetEntryRepository.save(activeEntry);
+                return savePunch(activeEntry, request, occurredAt);
             }
 
             // ----------------------------------------------------------
@@ -139,7 +142,7 @@ public class TimesheetService {
 
                 log.info("✅ Driver {} ended break after {} minutes (total break: {} minutes)",
                         driver.getFullName(), breakMinutes, breakEntry.getBreakDuration());
-                return timesheetEntryRepository.save(breakEntry);
+                return savePunch(breakEntry, request, occurredAt);
             }
 
             // ----------------------------------------------------------
@@ -169,6 +172,7 @@ public class TimesheetService {
                             "Shift duration exceeds 24 hours; please correct the open timesheet entry first.");
                 }
 
+                boolean wasOnBreak = "ON_BREAK".equals(clockOutEntry.getPunchStatus());
                 clockOutEntry.setEndTime(occurredAt.toLocalTime());
                 clockOutEntry.setClockOutTime(occurredAt);
                 clockOutEntry.setPunchStatus("CLOCKED_OUT");
@@ -177,6 +181,18 @@ public class TimesheetService {
                 // hours = (total minutes - break minutes) / 60, 2dp
                 int breakMinutes = clockOutEntry.getBreakDuration() != null
                         ? clockOutEntry.getBreakDuration() : 0;
+                if (wasOnBreak) {
+                    if (clockOutEntry.getBreakStartTime() == null) {
+                        throw new RuntimeException("Break entry is missing break-start time");
+                    }
+                    long currentBreak = ChronoUnit.MINUTES.between(clockOutEntry.getBreakStartTime(), occurredAt);
+                    if (currentBreak < 0 || currentBreak > MAX_SHIFT_MINUTES) {
+                        throw new RuntimeException("Invalid break duration");
+                    }
+                    breakMinutes += (int) currentBreak;
+                    clockOutEntry.setBreakDuration(breakMinutes);
+                    clockOutEntry.setBreakEndTime(occurredAt);
+                }
                 long workedMinutes = Math.max(0, totalMinutes - breakMinutes);
                 BigDecimal totalHours = BigDecimal.valueOf(workedMinutes)
                         .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
@@ -187,7 +203,7 @@ public class TimesheetService {
 
                 log.info("✅ Driver {} clocked out at {} — {} h ({} min worked, {} min break)",
                         driver.getFullName(), occurredAt, totalHours, workedMinutes, breakMinutes);
-                return timesheetEntryRepository.save(clockOutEntry);
+                return savePunch(clockOutEntry, request, occurredAt);
             }
 
             // ----------------------------------------------------------
@@ -200,6 +216,23 @@ public class TimesheetService {
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    private boolean validCoordinates(PunchRequestDTO request) {
+        return request.getLatitude() != null && request.getLongitude() != null
+                && request.getLatitude().abs().compareTo(BigDecimal.valueOf(90)) <= 0
+                && request.getLongitude().abs().compareTo(BigDecimal.valueOf(180)) <= 0;
+    }
+
+    private TimesheetEntry savePunch(TimesheetEntry entry, PunchRequestDTO request, LocalDateTime occurredAt) {
+        TimesheetEntry saved = timesheetEntryRepository.save(entry);
+        if ("Driver App GPS".equals(request.getLocation())) {
+            jdbcTemplate.update("INSERT INTO mobile_punch_location "
+                            + "(timesheet_entry_id, punch_type, occurred_at, latitude, longitude) VALUES (?, ?, ?, ?, ?)",
+                    saved.getId(), request.getPunchType().toUpperCase(), occurredAt,
+                    request.getLatitude(), request.getLongitude());
+        }
+        return saved;
+    }
 
     /** Open entry for *today*, most recent first. Falls back to the oldest open row
      *  across days but logs a warning so stale data gets noticed. */

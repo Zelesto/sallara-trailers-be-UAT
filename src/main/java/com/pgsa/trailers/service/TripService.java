@@ -32,7 +32,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,7 +72,7 @@ public class TripService {
     private final TripResponseMapper tripResponseMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final TripValidator tripValidator;
-    private final JdbcTemplate jdbcTemplate;
+    private final SequenceService sequenceService;
     private final RoutingEngine routingEngine;
     private final LoadService loadService;
     private final BillingCalculatorService billingCalculatorService;
@@ -362,55 +361,11 @@ public CompletableFuture<Trip> calculateTripDistance(Long tripId) {
     // ============================================================
 
     private String generateTripNumberDirect() {
-        try {
-            String year = String.valueOf(java.time.Year.now().getValue());
-            String prefix = "TRP-" + year + "-";
-            
-            Long nextNumber = jdbcTemplate.queryForObject(
-                "INSERT INTO sequence (table_name, \"year\", next_number, created_at, updated_at) " +
-                "VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) " +
-                "ON CONFLICT (table_name, \"year\") DO UPDATE SET next_number = sequence.next_number + 1 " +
-                "RETURNING next_number - 1",
-                new Object[]{TRIP_SEQUENCE_NAME, year},
-                Long.class
-            );
-            
-            String tripNumber = prefix + String.format("%03d", nextNumber);
-            log.info("✅ Generated trip number: {}", tripNumber);
-            return tripNumber;
-            
-        } catch (Exception e) {
-            log.error("❌ Error generating trip number: {}", e.getMessage());
-            String fallback = "TRP-" + System.currentTimeMillis();
-            log.warn("⚠️ Using fallback trip number: {}", fallback);
-            return fallback;
-        }
+        return sequenceService.generateFormattedSequence(TRIP_SEQUENCE_NAME, "TRP");
     }
 
     private String generateReferenceNumber() {
-        try {
-            String year = String.valueOf(java.time.Year.now().getValue());
-            String prefix = "REF-" + year + "-";
-            
-            Long nextNumber = jdbcTemplate.queryForObject(
-                "INSERT INTO sequence (table_name, \"year\", next_number, created_at, updated_at) " +
-                "VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) " +
-                "ON CONFLICT (table_name, \"year\") DO UPDATE SET next_number = sequence.next_number + 1 " +
-                "RETURNING next_number - 1",
-                new Object[]{LOAD_REF_SEQUENCE_NAME, year},
-                Long.class
-            );
-            
-            String referenceNumber = prefix + String.format("%03d", nextNumber);
-            log.info("✅ Generated reference number: {}", referenceNumber);
-            return referenceNumber;
-            
-        } catch (Exception e) {
-            log.error("❌ Error generating reference number: {}", e.getMessage());
-            String fallback = "REF-" + System.currentTimeMillis();
-            log.warn("⚠️ Using fallback reference number: {}", fallback);
-            return fallback;
-        }
+        return sequenceService.generateFormattedSequence(LOAD_REF_SEQUENCE_NAME, "REF");
     }
 
     private String getOrGenerateReferenceNumber(CreateTripRequest request) {
@@ -457,7 +412,6 @@ public CompletableFuture<Trip> calculateTripDistance(Long tripId) {
             log.info("📦 Found existing load with Ref# {}: {}", referenceNumber, load.getLoadNumber());
             
             trip.setLoad(load);
-            trip.setLoadId(load.getLoadNumber());
             trip.setLoadNumber(load.getLoadNumber());
             trip.setLoadType(load.getCommodityType());
             trip.setLoadDescription(load.getDescription());
@@ -536,7 +490,6 @@ public CompletableFuture<Trip> calculateTripDistance(Long tripId) {
             Load savedLoad = loadRepository.save(newLoad);
             
             trip.setLoad(savedLoad);
-            trip.setLoadId(savedLoad.getLoadNumber());
             trip.setLoadNumber(savedLoad.getLoadNumber());
             trip.setLoadType(savedLoad.getCommodityType());
             trip.setLoadDescription(savedLoad.getDescription());
@@ -959,14 +912,12 @@ public TripResponse endTrip(Long tripId, BigDecimal actualEndOdometer, Long user
             Load load = loadRepository.findByLoadNumber(loadId)
                     .orElseThrow(() -> new TripValidationException("Load not found with number: " + loadId));
             trip.setLoad(load);
-            trip.setLoadId(load.getLoadNumber());
             trip.setLoadNumber(load.getLoadNumber());
             trip.setLoadType(load.getCommodityType());
             trip.setLoadDescription(load.getDescription());
             trip.setLoadStatus(load.getStatus() != null ? load.getStatus() : LOAD_STATUS_PENDING);
         } else {
             trip.setLoad(null);
-            trip.setLoadId(null);
             trip.setLoadNumber(null);
             trip.setLoadType(null);
             trip.setLoadDescription(null);
@@ -1057,14 +1008,12 @@ public TripResponse endTrip(Long tripId, BigDecimal actualEndOdometer, Long user
                 Load load = loadRepository.findByLoadNumber(request.getLoadId())
                         .orElseThrow(() -> new TripValidationException("Load not found with number: " + request.getLoadId()));
                 trip.setLoad(load);
-                trip.setLoadId(load.getLoadNumber());
                 trip.setLoadNumber(load.getLoadNumber());
                 trip.setLoadType(load.getCommodityType());
                 trip.setLoadDescription(load.getDescription());
                 trip.setLoadStatus(load.getStatus() != null ? load.getStatus() : LOAD_STATUS_PENDING);
             } else {
                 trip.setLoad(null);
-                trip.setLoadId(null);
                 trip.setLoadNumber(null);
                 trip.setLoadType(null);
                 trip.setLoadDescription(null);

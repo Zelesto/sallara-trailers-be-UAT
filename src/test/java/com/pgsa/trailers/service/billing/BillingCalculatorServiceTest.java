@@ -54,7 +54,7 @@ class BillingCalculatorServiceTest {
 
         Trip trip = new Trip();
         trip.setId(11L);
-        trip.setLoadId("LD-100");
+        trip.setLoad(load);
 
         LoadBilling generated = new LoadBilling();
         generated.setLoadId("LD-100");

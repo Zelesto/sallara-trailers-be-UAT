@@ -141,16 +141,7 @@ public class PodService {
             String currentUser = getCurrentUsername();
             
             // ✅ STEP 2: Generate pod number
-            String podNumber;
-            try {
-                podNumber = sequenceService.generateFormattedSequence("pod", "POD");
-                log.info("Generated pod number: {}", podNumber);
-            } catch (Exception e) {
-                log.error("❌ Failed to generate pod number: {}", e.getMessage(), e);
-                // Fallback to timestamp-based number
-                podNumber = "POD-" + System.currentTimeMillis();
-                log.info("Using fallback pod number: {}", podNumber);
-            }
+            String podNumber = sequenceService.generateFormattedSequence("pod", "POD");
             
             // ✅ STEP 3: Check for existing PODs for this trip
             if (request.getTripId() != null) {
@@ -263,13 +254,7 @@ public class PodService {
         int appendCount = existingPods.size() + 1;
         
         // Generate pod number
-        String podNumber;
-        try {
-            podNumber = sequenceService.generateFormattedSequence("pod", "POD");
-        } catch (Exception e) {
-            log.warn("Failed to generate pod number, using fallback: {}", e.getMessage());
-            podNumber = "POD-" + System.currentTimeMillis();
-        }
+        String podNumber = sequenceService.generateFormattedSequence("pod", "POD");
         
         // Create new POD for appending
         Pod pod = Pod.builder()
@@ -338,6 +323,9 @@ public class PodService {
     public PodResponseDTO scanPod(Long tripId, String driverName, String deliveryDate, 
                                    String customerName, String notes, MultipartFile file) {
         log.info("Scanning POD from driver for trip: {}", tripId);
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("A POD file is required");
+        }
         
         String currentUser = getCurrentUsername();
         
@@ -345,13 +333,7 @@ public class PodService {
         validateTripExists(tripId);
 
         // Generate pod number
-        String podNumber;
-        try {
-            podNumber = sequenceService.generateFormattedSequence("pod", "POD");
-        } catch (Exception e) {
-            log.warn("Failed to generate pod number, using fallback: {}", e.getMessage());
-            podNumber = "POD-" + System.currentTimeMillis();
-        }
+        String podNumber = sequenceService.generateFormattedSequence("pod", "POD");
 
         // Check for existing PODs
         List<Pod> existingPods = podRepository.findByTripId(tripId);
@@ -383,43 +365,23 @@ public class PodService {
 
         Pod savedPod = podRepository.save(pod);
 
-        // Upload and convert file
-        if (file != null && !file.isEmpty()) {
-            try {
-                String fileUrl = storageService.uploadAndConvertFile(file, savedPod.getPodNumber(), conversionService);
-                if (fileUrl != null && !fileUrl.isEmpty()) {
-                    String documentReference = generateDocumentReference(savedPod.getPodNumber(), file.getOriginalFilename());
-                    
-                    savedPod.setFileUrl(fileUrl);
-                    savedPod.setFileName(savedPod.getPodNumber() + ".pdf");
-                    savedPod.setFileSize(formatFileSize(file.getSize()));
-                    savedPod.setDocumentType("PDF");
-                    savedPod.setDocumentReference(documentReference);
-                    savedPod.setUpdatedBy(currentUser);
-                    savedPod.setUpdatedAt(LocalDateTime.now());
-                    savedPod = podRepository.save(savedPod);
-                    log.info("Scanned file uploaded and converted for POD: {} with reference: {}", savedPod.getPodNumber(), documentReference);
-                } else {
-                    log.error("File upload returned null URL for scanned POD: {}", savedPod.getPodNumber());
-                    savedPod.setStatus("UPLOAD_FAILED");
-                    savedPod.setUpdatedBy(currentUser);
-                    savedPod.setUpdatedAt(LocalDateTime.now());
-                    savedPod = podRepository.save(savedPod);
-                }
-            } catch (Exception e) {
-                log.error("Failed to upload scanned file for POD: {}", savedPod.getPodNumber(), e);
-                savedPod.setStatus("UPLOAD_FAILED");
-                savedPod.setUpdatedBy(currentUser);
-                savedPod.setUpdatedAt(LocalDateTime.now());
-                savedPod = podRepository.save(savedPod);
-            }
-        } else {
-            log.warn("No file provided for scanned POD: {}", savedPod.getPodNumber());
-            savedPod.setStatus("MISSING_FILE");
-            savedPod.setUpdatedBy(currentUser);
-            savedPod.setUpdatedAt(LocalDateTime.now());
-            savedPod = podRepository.save(savedPod);
+        String fileUrl;
+        try {
+            fileUrl = storageService.uploadAndConvertFile(file, savedPod.getPodNumber(), conversionService);
+        } catch (RuntimeException error) {
+            throw new RuntimeException("POD storage upload failed", error);
         }
+        if (fileUrl == null || fileUrl.isBlank()) {
+            throw new RuntimeException("POD upload failed: storage returned no file URL");
+        }
+        savedPod.setFileUrl(fileUrl);
+        savedPod.setFileName(savedPod.getPodNumber() + ".pdf");
+        savedPod.setFileSize(formatFileSize(file.getSize()));
+        savedPod.setDocumentType("PDF");
+        savedPod.setDocumentReference(generateDocumentReference(savedPod.getPodNumber(), file.getOriginalFilename()));
+        savedPod.setUpdatedBy(currentUser);
+        savedPod.setUpdatedAt(LocalDateTime.now());
+        savedPod = podRepository.save(savedPod);
 
         log.info("POD scanned from driver with ID: {}", savedPod.getId());
         return mapToResponse(savedPod);
@@ -547,6 +509,13 @@ public class PodService {
 
         // Set status with default if not provided
         pod.setStatus(debriefRequest.getStatus() != null ? debriefRequest.getStatus() : "DELIVERED");
+        if ("VERIFIED".equals(pod.getStatus())) {
+            if (pod.getFileUrl() == null || pod.getFileUrl().isBlank()) {
+                throw new IllegalStateException("A POD file is required before verification");
+            }
+            pod.setVerifiedBy(currentUser);
+            pod.setVerifiedAt(LocalDateTime.now());
+        }
         
         // Set notes with default if not provided
         pod.setNotes(debriefRequest.getNotes() != null ? debriefRequest.getNotes() : pod.getNotes());

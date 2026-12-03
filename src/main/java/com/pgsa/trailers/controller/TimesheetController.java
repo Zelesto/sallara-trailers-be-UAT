@@ -11,6 +11,7 @@ import com.pgsa.trailers.service.TimesheetService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -61,6 +62,9 @@ public class TimesheetController {
             }
             TimesheetEntry entry = timesheetService.punch(request);
             return ResponseEntity.ok(entry);
+        } catch (DataAccessException e) {
+            log.error("Database error processing punch", e);
+            return ResponseEntity.internalServerError().body("Failed to save punch");
         } catch (RuntimeException e) {
             log.error("Error processing punch: {}", e.getMessage());
             return ResponseEntity.badRequest().body(e.getMessage());

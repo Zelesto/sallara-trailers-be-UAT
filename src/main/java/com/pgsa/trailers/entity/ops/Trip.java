@@ -5,6 +5,7 @@ import com.pgsa.trailers.entity.assets.Vehicle;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
 import lombok.Getter;
+import lombok.AccessLevel;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.annotations.Type;
@@ -68,11 +69,12 @@ public class Trip {
     /* ========================
        Load Relationship
        ======================== */
-    @Column(name = "load_id")
+    @Column(name = "load_id", insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
     private String loadId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "load_id", referencedColumnName = "load_number", insertable = false, updatable = false)
+    @JoinColumn(name = "load_id", referencedColumnName = "load_number")
     private Load load;
 
     // Load denormalized fields (for quick access without join)
@@ -467,10 +469,7 @@ public class Trip {
 
     public void setLoad(Load load) {
         this.load = load;
-    }
-
-    public void setLoadId(String loadId) {
-        this.loadId = loadId;
+        this.loadId = load == null ? null : load.getLoadNumber();
     }
 
     public void setLoadNumber(String loadNumber) {

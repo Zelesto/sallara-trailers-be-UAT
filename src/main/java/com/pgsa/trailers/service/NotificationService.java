@@ -41,15 +41,20 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public List<AppNotificationDTO> listForUser(Long recipientId) {
-        return notificationRepository.findTop20ByRecipient_IdOrderByCreatedAtDesc(recipientId)
+        List<AppNotificationDTO> notifications = new java.util.ArrayList<>(
+                notificationRepository.findPendingFuelSlips(recipientId).stream().map(this::toDto).toList());
+        notifications.addAll(notificationRepository.findTop20ByRecipient_IdOrderByCreatedAtDesc(recipientId)
                 .stream()
+                .filter(notification -> !"FUEL_SLIP_PENDING".equals(notification.getType()))
                 .map(this::toDto)
-                .toList();
+                .toList());
+        return notifications;
     }
 
     @Transactional(readOnly = true)
     public long countUnread(Long recipientId) {
-        return notificationRepository.countByRecipient_IdAndReadAtIsNull(recipientId);
+        return notificationRepository.countUnreadNonFuel(recipientId)
+                + notificationRepository.findPendingFuelSlips(recipientId).size();
     }
 
     public AppNotificationDTO markRead(Long id, Long recipientId) {

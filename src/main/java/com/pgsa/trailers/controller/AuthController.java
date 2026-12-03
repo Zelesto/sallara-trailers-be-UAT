@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.math.BigDecimal;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -152,6 +153,9 @@ public class AuthController {
     
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        if (request.getMobileLocation() != null && !request.getMobileLocation().isValid()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "A valid GPS location is required"));
+        }
         try {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
@@ -161,7 +165,7 @@ public class AuthController {
             AppUserDTO userDTO = userService.getUserByEmail(userDetails.getUsername());
 
             String token = jwtService.generateToken(userDetails, userDTO.getId(), userDTO.getEmail());
-            recordLogin(userDTO, authentication, httpRequest);
+            recordLogin(userDTO, authentication, httpRequest, request.getMobileLocation());
 
             return ResponseEntity.ok(Map.of(
                     "success", true,
@@ -185,7 +189,8 @@ public class AuthController {
         }
     }
 
-    private void recordLogin(AppUserDTO user, Authentication authentication, HttpServletRequest request) {
+    private void recordLogin(AppUserDTO user, Authentication authentication, HttpServletRequest request,
+                             MobileLocation mobileLocation) {
         AuditLog auditLog = new AuditLog();
         auditLog.setUserId(user.getId());
         auditLog.setUsername(user.getEmail());
@@ -204,7 +209,13 @@ public class AuthController {
         auditLog.setEndpoint("/api/auth/login");
         auditLog.setResponseStatus(HttpStatus.OK.value());
         auditLog.setResponseMessage("Login successful");
-        persistLoginAudit(auditLog);
+        if (mobileLocation != null) {
+            auditLog.setNewValue("Mobile login GPS: " + mobileLocation.getLatitude().toPlainString()
+                    + ", " + mobileLocation.getLongitude().toPlainString());
+            auditLogService.logAction(auditLog);
+        } else {
+            persistLoginAudit(auditLog);
+        }
     }
 
     private void recordLoginFailure(LoginRequest loginRequest, HttpServletRequest request) {
@@ -456,6 +467,19 @@ public class AuthController {
     public static class LoginRequest {
         private String email;
         private String password;
+        private MobileLocation mobileLocation;
+    }
+
+    @Data
+    public static class MobileLocation {
+        private BigDecimal latitude;
+        private BigDecimal longitude;
+
+        public boolean isValid() {
+            return latitude != null && longitude != null
+                    && latitude.abs().compareTo(BigDecimal.valueOf(90)) <= 0
+                    && longitude.abs().compareTo(BigDecimal.valueOf(180)) <= 0;
+        }
     }
 
     @Data

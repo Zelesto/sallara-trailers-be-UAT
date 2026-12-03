@@ -222,8 +222,15 @@ public class DriverMobileController {
                     "A trip or assigned vehicle is required for a fuel slip");
         }
         request.setFinalized(false);
-        return actionService.execute(driver, clientActionId, "FUEL_SLIP", FuelSlipDTO.class,
-                () -> fuelSlipService.createFuelSlip(request));
+        return actionService.execute(driver, clientActionId, "FUEL_SLIP", FuelSlipDTO.class, () -> {
+            FuelSlipDTO slip = fuelSlipService.createFuelSlip(request);
+            notificationService.notifyRoles(List.of("SUPER_ADMIN", "MANAGER", "DISPATCHER", "FINANCE"),
+                    "Fuel slip awaiting verification",
+                    driver.getFullName() + " submitted fuel slip " + slip.getSlipNumber()
+                            + ". Verify it against the physical copy at the yard.",
+                    "FUEL_SLIP_PENDING", "fuel_slip", slip.getId(), "/fuel/slips");
+            return slip;
+        });
     }
 
     @GetMapping("/trips/{tripId}/updates")

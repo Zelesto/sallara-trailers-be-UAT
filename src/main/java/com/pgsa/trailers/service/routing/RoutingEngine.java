@@ -30,8 +30,8 @@ public class RoutingEngine {
         Coordinates destCoords;
 
         try {
-            originCoords = geocodingService.geocode(origin);
-            destCoords = geocodingService.geocode(destination);
+            originCoords = resolveCoordinates(origin);
+            destCoords = resolveCoordinates(destination);
 
             validateCoordinates(originCoords, origin);
             validateCoordinates(destCoords, destination);
@@ -45,6 +45,15 @@ public class RoutingEngine {
         }
 
         return executeWithFailover(originCoords, destCoords, vehicleType, origin, destination);
+    }
+
+    private Coordinates resolveCoordinates(String location) {
+        String value = location.trim();
+        if (value.matches("[-+]?\\d+(?:\\.\\d+)?\\s*,\\s*[-+]?\\d+(?:\\.\\d+)?")) {
+            String[] parts = value.split(",");
+            return new Coordinates(Double.parseDouble(parts[0].trim()), Double.parseDouble(parts[1].trim()));
+        }
+        return geocodingService.geocode(location);
     }
 
     public RoutingResult calculateRouteDirect(double startLat,
@@ -125,8 +134,9 @@ public class RoutingEngine {
             throw new IllegalArgumentException("Invalid geocoding result for: " + input);
         }
 
-        if (Double.isNaN(coords.getLat()) || Double.isNaN(coords.getLng())) {
-            throw new IllegalArgumentException("NaN coordinates for: " + input);
+        if (!Double.isFinite(coords.getLat()) || !Double.isFinite(coords.getLng())
+                || Math.abs(coords.getLat()) > 90 || Math.abs(coords.getLng()) > 180) {
+            throw new IllegalArgumentException("Invalid coordinates for: " + input);
         }
     }
 }
