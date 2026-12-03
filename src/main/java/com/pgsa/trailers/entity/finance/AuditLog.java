@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
 import org.hibernate.annotations.Type;
 import java.time.LocalDateTime;
+import java.util.UUID; 
 
 @Data
 @Entity
