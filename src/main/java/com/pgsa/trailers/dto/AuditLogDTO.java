@@ -26,7 +26,7 @@ public record AuditLogDTO(
 
         return new AuditLogDTO(
                 auditLog.getId(),
-                entity.setAuditUuid(UUID.fromString(dto.getAuditUuid()));
+                auditLog.getAuditUuid() != null ? auditLog.getAuditUuid().toString() : null,
                 auditLog.getCreatedAt(),
                 actorName,
                 auditLog.getUsername(),
