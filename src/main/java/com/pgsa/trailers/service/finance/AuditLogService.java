@@ -22,7 +22,7 @@ public class AuditLogService {
     @Transactional
     public AuditLog logAction(AuditLog auditLog) {
         if (auditLog.getAuditUuid() == null) {
-            auditLog.setAuditUuid(UUID.randomUUID().toString());
+            auditLog.setAuditUuid(UUID.randomUUID());
         }
         auditLog.setCreatedAt(LocalDateTime.now());
         return auditLogRepository.save(auditLog);
