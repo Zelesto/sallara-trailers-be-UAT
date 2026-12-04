@@ -2,6 +2,8 @@ package com.pgsa.trailers.config;
 
 import com.pgsa.trailers.service.security.CustomUserDetailsService;
 import com.pgsa.trailers.service.security.JwtAuthFilter;
+import com.pgsa.trailers.service.diagnostics.DiagnosticLogBuffer;
+import com.pgsa.trailers.service.diagnostics.DiagnosticRequestFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,6 +30,7 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
     private final CustomUserDetailsService userDetailsService;
+    private final DiagnosticLogBuffer diagnosticLogBuffer;
 
     // =========================
     // SECURITY FILTER CHAIN
@@ -78,7 +81,8 @@ public class SecurityConfig {
             )
 
             // JWT filter BEFORE Spring Security auth
-            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(new DiagnosticRequestFilter(diagnosticLogBuffer), JwtAuthFilter.class);
 
         return http.build();
     }
@@ -96,9 +100,7 @@ public class SecurityConfig {
         config.setAllowedOrigins(List.of(
             "https://trailers-1.onrender.com",
             "http://localhost:5173",
-            "https://api.openrouteservice.org*",
-            "https://sallara-trailers-fe-uat.onrender.com",
-            "https://api.openrouteservice.org/v2/directions/driving-car"
+            "https://sallara-trailers-fe-uat.onrender.com"
         ));
 
         config.setAllowedMethods(List.of(
@@ -107,7 +109,7 @@ public class SecurityConfig {
 
         config.setAllowedHeaders(List.of("*"));
 
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of("Authorization", "X-Request-ID"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
