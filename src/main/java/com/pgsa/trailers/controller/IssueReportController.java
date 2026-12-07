@@ -9,7 +9,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -32,6 +35,12 @@ public class IssueReportController {
     public IssueReportResponse submit(@Valid @RequestBody IssueReportSubmission report) {
         String ticketNumber = reportEmailService.send(report, securityUtil.getCurrentUsername());
         return new IssueReportResponse(ticketNumber, "Your issue report was emailed to the IT team.");
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ProblemDetail> handleReportError(ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode())
+                .body(ProblemDetail.forStatusAndDetail(error.getStatusCode(), error.getReason()));
     }
 
     public record DiagnosticsRequest(@Size(max = 50) List<@Size(max = 80) String> requestIds) {

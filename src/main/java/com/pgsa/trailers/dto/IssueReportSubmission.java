@@ -17,7 +17,7 @@ public record IssueReportSubmission(
         @Size(max = 50)
         List<@Size(max = 80) String> requestIds,
         @Size(max = 250)
-        List<@Size(max = 1800) String> clientLogs,
+        List<@Size(max = 1840) String> clientLogs,
         @Size(max = 7_000_000)
         String screenshotBase64
 ) {
