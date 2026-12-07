@@ -8,6 +8,7 @@ import com.pgsa.trailers.entity.attendance.TimesheetEntry;
 import com.pgsa.trailers.repository.DriverRepository;
 import com.pgsa.trailers.service.DriverMobileActionService;
 import com.pgsa.trailers.service.TimesheetService;
+import com.pgsa.trailers.service.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -32,6 +33,7 @@ public class TimesheetController {
     private final TimesheetService timesheetService;
     private final DriverRepository driverRepository;
     private final DriverMobileActionService actionService;
+    private final SecurityUtil securityUtil;
 
     @PostMapping("/punch")
     public ResponseEntity<?> punch(
@@ -132,7 +134,7 @@ public class TimesheetController {
                     .orElseThrow(() -> new AccessDeniedException("Driver record was not found"));
         }
 
-        Driver driver = driverRepository.findByEmail(authentication.getName())
+        Driver driver = driverRepository.findByAppUserId(securityUtil.getCurrentUserId())
                 .orElseThrow(() -> new AccessDeniedException("Driver account is not linked to a driver record"));
         if (!driver.getId().equals(requestedDriverId)) {
             throw new AccessDeniedException("Drivers can only access their own timesheet");
